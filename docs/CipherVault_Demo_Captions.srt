@@ -1,0 +1,27 @@
+1
+00:00:00,000 --> 00:00:04,741
+Welcome to CipherVault — an AES-256-GCM File Encryption & Password Vault web app.
+
+2
+00:00:04,741 --> 00:00:11,657
+Encrypting a file with PBKDF2-HMAC-SHA256 (200k rounds) and chunked AES-256-GCM.
+
+3
+00:00:11,657 --> 00:00:15,088
+Wrong passwords fail GCM authentication — zero partial output files are created.
+
+4
+00:00:15,088 --> 00:00:17,840
+With the correct password, CipherVault verifies every chunk and restores the original file.
+
+5
+00:00:17,840 --> 00:00:20,854
+In RSA Hybrid mode, 2048-bit keypairs wrap AES session keys for passwordless sharing.
+
+6
+00:00:20,854 --> 00:00:26,848
+Generate Diceware passphrases and share keys via procedural CipherQR art.
+
+7
+00:00:26,848 --> 00:00:32,900
+Full SQLite audit history, Swiss Light mode, and Ctrl+K command palette — CipherVault.
