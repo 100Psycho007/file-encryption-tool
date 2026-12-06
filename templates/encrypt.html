@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Encrypt file{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8 col-xl-7">
+    <div class="mb-3">
+      <h1 class="h2 mb-1">File Encryptor</h1>
+      <p class="text-muted-custom mb-0">Convert any document, image, or archive into an authenticated <span class="mono">.enc</span> container.</p>
+    </div>
+
+    {% if result_operation %}
+    <div class="result-banner mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <div>
+        <div class="fw-semibold">Encryption complete</div>
+        <div class="small text-muted-custom mono">{{ result_operation.encrypted_filename }} · {{ result_operation.human_size }} · {{ result_operation.algorithm }}</div>
+      </div>
+      <a href="{{ url_for('download_file', op_id=result_operation.id) }}" class="btn btn-vault-emerald">Download .enc file</a>
+    </div>
+    {% endif %}
+
+    <div class="vault-panel p-4">
+      <div class="mode-tabs mb-4">
+        <a href="{{ url_for('encrypt_route') }}" class="mode-tab active-encrypt">Encrypt</a>
+        <a href="{{ url_for('decrypt_route') }}" class="mode-tab">Decrypt</a>
+      </div>
+
+      <form method="post" action="{{ url_for('encrypt_route') }}" enctype="multipart/form-data">
+        <div class="mb-4">
+          <label class="form-label">Select file</label>
+          <input type="file" id="fileInput" name="file" class="d-none" required>
+
+          <div id="fileDropzone" class="dropzone">
+            <div class="fw-semibold mb-1">Drop a file here, or click to browse</div>
+            <div class="small text-muted-custom">Supports TXT, PDF, Office docs, images, archives, media (up to 100 MB)</div>
+          </div>
+
+          <div id="filePreview" class="file-preview d-none">
+            <div class="text-truncate">
+              <div id="filePreviewName" class="fw-semibold mono small text-truncate"></div>
+              <div id="filePreviewMeta" class="small text-muted-custom"></div>
+            </div>
+            <button type="button" id="clearFileBtn" class="btn btn-sm btn-vault-ghost">Remove</button>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <label for="passwordInput" class="form-label mb-0">Encryption password</label>
+            <div class="d-flex gap-2">
+              <button type="button" id="copyPasswordBtn" class="btn btn-sm btn-vault-ghost py-0 px-2 d-none">Copy</button>
+              <button type="button" id="generatePasswordBtn" class="btn btn-sm btn-vault-ghost py-0 px-2">Generate strong password</button>
+            </div>
+          </div>
+          <div class="input-group">
+            <input type="password" class="form-control mono" id="passwordInput" name="password" required placeholder="Enter a strong password..." autocomplete="new-password">
+            <button type="button" class="btn btn-vault-ghost" data-toggle-password="passwordInput">Show</button>
+          </div>
+          <div class="strength-track mt-2">
+            <div id="strengthBar" class="strength-bar"></div>
+          </div>
+          <div id="strengthLabel" class="small text-muted-custom mt-1">Use at least 8 characters with letters, numbers, and symbols.</div>
+        </div>
+
+        <div class="mb-4">
+          <label for="confirmPasswordInput" class="form-label">Confirm password <span class="text-muted-custom fw-normal">(optional)</span></label>
+          <input type="password" class="form-control mono" id="confirmPasswordInput" name="confirm_password" placeholder="Re-enter password to prevent typos" autocomplete="new-password">
+        </div>
+
+        <button type="submit" class="btn btn-vault-primary w-100 py-2">Encrypt file</button>
+      </form>
+
+      <div class="security-checklist mt-4">
+        <div class="fw-semibold small mb-2">Security guarantees</div>
+        <ul class="list-unstyled mb-0">
+          <li><span>✓</span><span>AES-256-GCM authenticated encryption with per-chunk integrity tags</span></li>
+          <li><span>✓</span><span>PBKDF2-HMAC-SHA256 key derivation with 200,000 iterations</span></li>
+          <li><span>✓</span><span>Unique random 16-byte salt and 12-byte nonce on every run</span></li>
+          <li><span>✓</span><span>Your password is never logged or stored in the database</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

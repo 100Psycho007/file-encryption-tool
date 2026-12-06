@@ -1,0 +1,28 @@
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Local SQLite database and runtime files
+instance/*.db
+instance/*.sqlite3
+uploads/*
+!uploads/.gitkeep
+encrypted_files/*
+!encrypted_files/.gitkeep
+decrypted_files/*
+!decrypted_files/.gitkeep
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+.env

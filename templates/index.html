@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+  <div>
+    <h1 class="h2 mb-1">Security Dashboard</h1>
+    <p class="text-muted-custom mb-0">Protect sensitive documents with authenticated AES-256-GCM encryption.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('encrypt_route') }}" class="btn btn-vault-primary">Encrypt file</a>
+    <a href="{{ url_for('decrypt_route') }}" class="btn btn-vault-emerald">Decrypt file</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-lg-3">
+    <div class="stat-card">
+      <div class="stat-value">{{ total_encrypted }}</div>
+      <div class="stat-label">Files encrypted</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="stat-card">
+      <div class="stat-value">{{ total_decrypted }}</div>
+      <div class="stat-label">Files decrypted</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="stat-card">
+      <div class="stat-value">
+        {% if total_bytes >= 1048576 %}
+          {{ "%.2f"|format(total_bytes / 1048576) }} MB
+        {% elif total_bytes >= 1024 %}
+          {{ "%.1f"|format(total_bytes / 1024) }} KB
+        {% else %}
+          {{ total_bytes }} B
+        {% endif %}
+      </div>
+      <div class="stat-label">Total data processed</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="stat-card">
+      <div class="stat-value">{{ total_failed }}</div>
+      <div class="stat-label">Blocked / failed attempts</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="vault-panel overflow-hidden">
+      <div class="d-flex justify-content-between align-items-center px-4 py-3" style="border-bottom: 1px solid var(--border-color);">
+        <h2 class="h5 mb-0">Recent activity</h2>
+        <a href="{{ url_for('history') }}" class="small text-decoration-none fw-semibold">View all history</a>
+      </div>
+
+      {% if recent_activities %}
+      <div class="table-responsive">
+        <table class="table vault-table">
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Operation</th>
+              <th>Size</th>
+              <th>Status</th>
+              <th class="text-end">Output</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for op in recent_activities %}
+            <tr>
+              <td>
+                <div class="fw-medium mono small">{{ op.original_filename }}</div>
+                <div class="text-muted-custom" style="font-size: 0.78rem;">{{ op.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</div>
+              </td>
+              <td>
+                {% if op.operation_type == 'Encrypt' %}
+                  <span class="badge-op-encrypt">Encrypt</span>
+                {% else %}
+                  <span class="badge-op-decrypt">Decrypt</span>
+                {% endif %}
+              </td>
+              <td class="text-muted-custom mono small">{{ op.human_size }}</td>
+              <td>
+                {% if op.operation_status == 'Success' %}
+                  <span class="badge-status-ok">Success</span>
+                {% else %}
+                  <span class="badge-status-fail">Failed</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                {% if op.operation_status == 'Success' and op.stored_filename %}
+                  <a href="{{ url_for('download_file', op_id=op.id) }}" class="btn btn-sm btn-vault-ghost">Download</a>
+                {% else %}
+                  <span class="text-muted-custom small">—</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="p-5 text-center">
+        <p class="text-muted-custom mb-3">No encryption or decryption activity recorded yet.</p>
+        <a href="{{ url_for('encrypt_route') }}" class="btn btn-vault-primary">Encrypt your first file</a>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="vault-panel p-4">
+      <h2 class="h5 mb-3">Cryptographic profile</h2>
+      <div class="security-checklist mb-3">
+        <ul class="list-unstyled mb-0">
+          <li><span>✓</span><span><strong>AES-256-GCM</strong> authenticated encryption with tamper detection</span></li>
+          <li><span>✓</span><span><strong>PBKDF2-HMAC-SHA256</strong> key derivation (200,000 iterations)</span></li>
+          <li><span>✓</span><span>Fresh 128-bit salt and 96-bit nonce per file</span></li>
+          <li><span>✓</span><span>64 KiB chunked streaming for large files</span></li>
+          <li><span>✓</span><span>Zero password or key storage in SQLite</span></li>
+        </ul>
+      </div>
+      <div class="d-grid gap-2">
+        <a href="{{ url_for('encrypt_route') }}" class="btn btn-vault-primary">Open Encryptor</a>
+        <a href="{{ url_for('decrypt_route') }}" class="btn btn-vault-ghost">Open Decryptor</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

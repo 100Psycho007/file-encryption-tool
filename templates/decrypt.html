@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Decrypt file{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8 col-xl-7">
+    <div class="mb-3">
+      <h1 class="h2 mb-1">File Decryptor</h1>
+      <p class="text-muted-custom mb-0">Verify integrity and restore an encrypted <span class="mono">.enc</span> file using its original password.</p>
+    </div>
+
+    {% if result_operation %}
+    <div class="result-banner mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <div>
+        <div class="fw-semibold">Authentication verified · File restored</div>
+        <div class="small text-muted-custom mono">{{ result_operation.original_filename }} · {{ result_operation.human_size }}</div>
+      </div>
+      <a href="{{ url_for('download_file', op_id=result_operation.id) }}" class="btn btn-vault-emerald">Download restored file</a>
+    </div>
+    {% endif %}
+
+    <div class="vault-panel p-4">
+      <div class="mode-tabs mb-4">
+        <a href="{{ url_for('encrypt_route') }}" class="mode-tab">Encrypt</a>
+        <a href="{{ url_for('decrypt_route') }}" class="mode-tab active-decrypt">Decrypt</a>
+      </div>
+
+      <form method="post" action="{{ url_for('decrypt_route') }}" enctype="multipart/form-data">
+        <div class="mb-4">
+          <label class="form-label">Select encrypted file (<span class="mono">.enc</span>)</label>
+          <input type="file" id="fileInput" name="file" accept=".enc" class="d-none" required>
+
+          <div id="fileDropzone" class="dropzone dropzone-decrypt">
+            <div class="fw-semibold mb-1">Drop an encrypted .enc file here, or click to browse</div>
+            <div class="small text-muted-custom">Original filename is recovered automatically from the authenticated header</div>
+          </div>
+
+          <div id="filePreview" class="file-preview d-none">
+            <div class="text-truncate">
+              <div id="filePreviewName" class="fw-semibold mono small text-truncate"></div>
+              <div id="filePreviewMeta" class="small text-muted-custom"></div>
+            </div>
+            <button type="button" id="clearFileBtn" class="btn btn-sm btn-vault-ghost">Remove</button>
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <label for="decryptPasswordInput" class="form-label">Decryption password</label>
+          <div class="input-group">
+            <input type="password" class="form-control mono" id="decryptPasswordInput" name="password" required placeholder="Enter the password used during encryption..." autocomplete="current-password">
+            <button type="button" class="btn btn-vault-ghost" data-toggle-password="decryptPasswordInput">Show</button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-vault-emerald w-100 py-2">Decrypt and verify file</button>
+      </form>
+
+      <div class="security-checklist mt-4">
+        <div class="fw-semibold small mb-2">Tamper &amp; failure protection</div>
+        <ul class="list-unstyled mb-0">
+          <li><span>✓</span><span>Every chunk's GCM tag is verified before exposing the restored file</span></li>
+          <li><span>✓</span><span>Modified ciphertext or truncated files trigger an authentication failure</span></li>
+          <li><span>✓</span><span>No partial decrypted output file is ever written on failure</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

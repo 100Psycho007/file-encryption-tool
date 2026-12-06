@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Activity history{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+  <div>
+    <h1 class="h2 mb-1">Activity History</h1>
+    <p class="text-muted-custom mb-0">Audit log of your encryption and decryption operations stored in SQLite.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('encrypt_route') }}" class="btn btn-vault-primary">Encrypt file</a>
+    <a href="{{ url_for('decrypt_route') }}" class="btn btn-vault-emerald">Decrypt file</a>
+  </div>
+</div>
+
+<div class="vault-panel p-3 mb-4">
+  <form method="get" action="{{ url_for('history') }}" class="row g-2 align-items-end">
+    <div class="col-md-5">
+      <label for="q" class="form-label small">Search filename</label>
+      <input type="text" id="q" name="q" value="{{ search_query }}" class="form-control" placeholder="Filter by original or .enc filename...">
+    </div>
+    <div class="col-sm-6 col-md-3">
+      <label for="type" class="form-label small">Operation</label>
+      <select id="type" name="type" class="form-select">
+        <option value="All" {% if selected_type == 'All' %}selected{% endif %}>All operations</option>
+        <option value="Encrypt" {% if selected_type == 'Encrypt' %}selected{% endif %}>Encrypt</option>
+        <option value="Decrypt" {% if selected_type == 'Decrypt' %}selected{% endif %}>Decrypt</option>
+      </select>
+    </div>
+    <div class="col-sm-6 col-md-2">
+      <label for="status" class="form-label small">Status</label>
+      <select id="status" name="status" class="form-select">
+        <option value="All" {% if selected_status == 'All' %}selected{% endif %}>All statuses</option>
+        <option value="Success" {% if selected_status == 'Success' %}selected{% endif %}>Success</option>
+        <option value="Failed" {% if selected_status == 'Failed' %}selected{% endif %}>Failed</option>
+      </select>
+    </div>
+    <div class="col-md-2 d-grid">
+      <button type="submit" class="btn btn-vault-primary">Filter</button>
+    </div>
+  </form>
+</div>
+
+<div class="vault-panel overflow-hidden">
+  {% if operations %}
+  <div class="table-responsive">
+    <table class="table vault-table">
+      <thead>
+        <tr>
+          <th>Original file</th>
+          <th>Encrypted name</th>
+          <th>Operation</th>
+          <th>Algorithm</th>
+          <th>Size</th>
+          <th>Status</th>
+          <th>Timestamp</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for op in operations %}
+        <tr>
+          <td class="mono small fw-medium">{{ op.original_filename }}</td>
+          <td class="mono small text-muted-custom">{{ op.encrypted_filename }}</td>
+          <td>
+            {% if op.operation_type == 'Encrypt' %}
+              <span class="badge-op-encrypt">Encrypt</span>
+            {% else %}
+              <span class="badge-op-decrypt">Decrypt</span>
+            {% endif %}
+          </td>
+          <td class="mono small text-muted-custom">{{ op.algorithm }}</td>
+          <td class="mono small text-muted-custom">{{ op.human_size }}</td>
+          <td>
+            {% if op.operation_status == 'Success' %}
+              <span class="badge-status-ok">Success</span>
+            {% else %}
+              <span class="badge-status-fail">Failed</span>
+            {% endif %}
+          </td>
+          <td class="small text-muted-custom">{{ op.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</td>
+          <td class="text-end">
+            {% if op.operation_status == 'Success' and op.stored_filename %}
+              <a href="{{ url_for('download_file', op_id=op.id) }}" class="btn btn-sm btn-vault-ghost">Download</a>
+            {% else %}
+              <span class="text-muted-custom small">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="p-5 text-center">
+    <p class="text-muted-custom mb-0">No operations match your current filter.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
