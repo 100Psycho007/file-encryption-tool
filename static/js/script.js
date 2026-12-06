@@ -1,54 +1,82 @@
 /**
  * Client-side interactions for CipherVault:
- * - Theme toggle persisted via /api/theme
+ * - Light / Dark theme toggle persisted via /api/theme (with CSRF header)
+ * - Mobile sidebar drawer toggle
  * - Drag-and-drop file upload zone with file size preview
- * - Password visibility toggle
- * - Cryptographically strong password generator via /api/generate-password
- * - Live password strength indicator
+ * - Password visibility toggle & playful weak-password roasts (Easter Egg #3)
+ * - Strong password generator & Zero-Knowledge Password Vault (/passwords)
+ * - Ctrl+K Command Palette (Easter Egg #4)
+ * - 5x Shield Logo Click -> Crypto Keyspace Inspector (Easter Egg #2)
+ * - Konami Code or typing "matrix" -> AES-256 Cipher Rain Canvas (Easter Egg #1)
  */
 
 document.addEventListener("DOMContentLoaded", () => {
   const csrfMeta = document.querySelector('meta[name="csrf-token"]');
   const csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : "";
 
-  // 1. Theme toggle
+  // ------------------------------------------------------------------
+  // 1. Light / Dark Theme Toggle
+  // ------------------------------------------------------------------
   const themeBtn = document.getElementById("themeToggleBtn");
-  if (themeBtn) {
-    themeBtn.addEventListener("click", async () => {
-      const root = document.documentElement;
-      const current = root.getAttribute("data-theme") || "Dark";
-      const next = current === "Dark" ? "Light" : "Dark";
-      root.setAttribute("data-theme", next);
-      updateThemeIcon(next);
-      try {
-        await fetch("/api/theme", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRF-Token": csrfToken,
-          },
-          body: JSON.stringify({ theme: next }),
-        });
-      } catch (_err) {
-        // Non-fatal UI fallback
-      }
-    });
-    updateThemeIcon(document.documentElement.getAttribute("data-theme") || "Dark");
-  }
-
-  function updateThemeIcon(theme) {
+  function updateThemeVisual(theme) {
     const icon = document.getElementById("themeIcon");
-    if (!icon) return;
-    icon.textContent = theme === "Dark" ? "☀" : "☾";
+    const label = document.getElementById("themeLabel");
+    if (icon) icon.textContent = theme === "Dark" ? "☀" : "☾";
+    if (label) label.textContent = theme === "Dark" ? "Light" : "Dark";
     if (themeBtn) {
       themeBtn.setAttribute(
         "title",
-        theme === "Dark" ? "Switch to light mode" : "Switch to dark mode"
+        theme === "Dark" ? "Switch to Light mode" : "Switch to Dark mode"
       );
     }
   }
 
-  // 2. Drag-and-drop file selection
+  async function toggleTheme() {
+    const root = document.documentElement;
+    const current = root.getAttribute("data-theme") || "Dark";
+    const next = current === "Dark" ? "Light" : "Dark";
+    root.setAttribute("data-theme", next);
+    updateThemeVisual(next);
+    try {
+      await fetch("/api/theme", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken,
+        },
+        body: JSON.stringify({ theme: next }),
+      });
+    } catch (_err) {
+      // Non-fatal fallback
+    }
+  }
+
+  if (themeBtn) {
+    themeBtn.addEventListener("click", toggleTheme);
+    updateThemeVisual(document.documentElement.getAttribute("data-theme") || "Dark");
+  }
+
+  // ------------------------------------------------------------------
+  // 2. Mobile Sidebar Drawer
+  // ------------------------------------------------------------------
+  const mobileMenuBtn = document.getElementById("mobileMenuBtn");
+  const sidebarEl = document.getElementById("vaultSidebar");
+  const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+  if (mobileMenuBtn && sidebarEl && sidebarBackdrop) {
+    const closeDrawer = () => {
+      sidebarEl.classList.remove("open");
+      sidebarBackdrop.classList.remove("show");
+    };
+    mobileMenuBtn.addEventListener("click", () => {
+      sidebarEl.classList.toggle("open");
+      sidebarBackdrop.classList.toggle("show");
+    });
+    sidebarBackdrop.addEventListener("click", closeDrawer);
+  }
+
+  // ------------------------------------------------------------------
+  // 3. Drag-and-Drop File Selection
+  // ------------------------------------------------------------------
   const dropzone = document.getElementById("fileDropzone");
   const fileInput = document.getElementById("fileInput");
   const previewBox = document.getElementById("filePreview");
@@ -74,28 +102,24 @@ document.addEventListener("DOMContentLoaded", () => {
 
   if (dropzone && fileInput) {
     dropzone.addEventListener("click", () => fileInput.click());
-
     ["dragenter", "dragover"].forEach((evt) => {
       dropzone.addEventListener(evt, (e) => {
         e.preventDefault();
         dropzone.classList.add("drag-over");
       });
     });
-
     ["dragleave", "drop"].forEach((evt) => {
       dropzone.addEventListener(evt, (e) => {
         e.preventDefault();
         dropzone.classList.remove("drag-over");
       });
     });
-
     dropzone.addEventListener("drop", (e) => {
       if (e.dataTransfer && e.dataTransfer.files.length > 0) {
         fileInput.files = e.dataTransfer.files;
         renderSelectedFile(e.dataTransfer.files[0]);
       }
     });
-
     fileInput.addEventListener("change", () => {
       if (fileInput.files && fileInput.files.length > 0) {
         renderSelectedFile(fileInput.files[0]);
@@ -111,7 +135,9 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // 3. Password visibility toggles
+  // ------------------------------------------------------------------
+  // 4. Password Visibility Toggles & Encryptor Generator + Easter Egg #3
+  // ------------------------------------------------------------------
   document.querySelectorAll("[data-toggle-password]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const targetId = btn.getAttribute("data-toggle-password");
@@ -123,57 +149,31 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // 4. Strong password generator
   const genBtn = document.getElementById("generatePasswordBtn");
   const pwdInput = document.getElementById("passwordInput");
   const confirmPwdInput = document.getElementById("confirmPasswordInput");
   const copyBtn = document.getElementById("copyPasswordBtn");
-
-  if (genBtn && pwdInput) {
-    genBtn.addEventListener("click", async () => {
-      genBtn.disabled = true;
-      try {
-        const res = await fetch("/api/generate-password?length=20");
-        if (res.ok) {
-          const data = await res.json();
-          pwdInput.value = data.password;
-          pwdInput.type = "text";
-          const pwdToggle = document.querySelector('[data-toggle-password="passwordInput"]');
-          if (pwdToggle) pwdToggle.textContent = "Hide";
-          if (confirmPwdInput) {
-            confirmPwdInput.value = data.password;
-          }
-          updatePasswordStrength(data.password);
-          if (copyBtn) copyBtn.classList.remove("d-none");
-        }
-      } finally {
-        genBtn.disabled = false;
-      }
-    });
-  }
-
-  if (copyBtn && pwdInput) {
-    copyBtn.addEventListener("click", async () => {
-      if (!pwdInput.value) return;
-      try {
-        await navigator.clipboard.writeText(pwdInput.value);
-        const orig = copyBtn.textContent;
-        copyBtn.textContent = "Copied";
-        setTimeout(() => {
-          copyBtn.textContent = orig;
-        }, 1500);
-      } catch (_err) {
-        // Clipboard API may be unavailable in non-HTTPS contexts
-      }
-    });
-  }
-
-  // 5. Password strength meter
   const strengthBar = document.getElementById("strengthBar");
   const strengthLabel = document.getElementById("strengthLabel");
 
   function updatePasswordStrength(val) {
     if (!strengthBar || !strengthLabel) return;
+    const lowerVal = val.trim().toLowerCase();
+
+    // Easter Egg #3: Playful cybersecurity roasts for infamous weak passwords
+    if (lowerVal === "hunter2") {
+      strengthBar.style.width = "18%";
+      strengthBar.style.backgroundColor = "#f59e0b";
+      strengthLabel.textContent = "All I see is ******* — classic IRC reference, still terrible for AES-256!";
+      return;
+    }
+    if (["password", "password123", "123456", "12345678", "admin", "qwerty"].includes(lowerVal)) {
+      strengthBar.style.width = "10%";
+      strengthBar.style.backgroundColor = "#f43f5e";
+      strengthLabel.textContent = "Seriously? A toaster could crack that in 0.0002s. Click 'Generate strong password'!";
+      return;
+    }
+
     let score = 0;
     if (val.length >= 8) score += 25;
     if (val.length >= 14) score += 15;
@@ -201,7 +201,42 @@ document.addEventListener("DOMContentLoaded", () => {
     pwdInput.addEventListener("input", () => updatePasswordStrength(pwdInput.value));
   }
 
-  // 6. Password Generator & Zero-Knowledge Vault page (/passwords)
+  if (genBtn && pwdInput) {
+    genBtn.addEventListener("click", async () => {
+      genBtn.disabled = true;
+      try {
+        const res = await fetch("/api/generate-password?length=20");
+        if (res.ok) {
+          const data = await res.json();
+          pwdInput.value = data.password;
+          pwdInput.type = "text";
+          const pwdToggle = document.querySelector('[data-toggle-password="passwordInput"]');
+          if (pwdToggle) pwdToggle.textContent = "Hide";
+          if (confirmPwdInput) confirmPwdInput.value = data.password;
+          updatePasswordStrength(data.password);
+          if (copyBtn) copyBtn.classList.remove("d-none");
+        }
+      } finally {
+        genBtn.disabled = false;
+      }
+    });
+  }
+
+  if (copyBtn && pwdInput) {
+    copyBtn.addEventListener("click", async () => {
+      if (!pwdInput.value) return;
+      try {
+        await navigator.clipboard.writeText(pwdInput.value);
+        const orig = copyBtn.textContent;
+        copyBtn.textContent = "Copied";
+        setTimeout(() => { copyBtn.textContent = orig; }, 1500);
+      } catch (_err) {}
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 5. Password Generator & Zero-Knowledge Vault (/passwords)
+  // ------------------------------------------------------------------
   const modeRandomBtn = document.getElementById("modeRandomBtn");
   const modePassphraseBtn = document.getElementById("modePassphraseBtn");
   if (modeRandomBtn && modePassphraseBtn) {
@@ -291,7 +326,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     runGenerate();
 
-    // Delete confirmation without inline onclick
     document.querySelectorAll(".delete-vault-form").forEach((form) => {
       form.addEventListener("submit", (e) => {
         if (!window.confirm("Delete this encrypted entry?")) {
@@ -300,7 +334,6 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     });
 
-    // Vault Unlock modal
     let activeEntryId = null;
     const unlockModalEl = document.getElementById("unlockModal");
     const unlockModal = unlockModalEl ? new bootstrap.Modal(unlockModalEl) : null;
@@ -364,4 +397,173 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     }
   }
+
+  // ------------------------------------------------------------------
+  // 6. Easter Egg #1: AES-256 Cipher Rain (Konami Code or "matrix")
+  // ------------------------------------------------------------------
+  const rainOverlay = document.getElementById("cipherRainOverlay");
+  const rainCanvas = document.getElementById("cipherRainCanvas");
+  let rainAnimId = null;
+  let rainTimeoutId = null;
+
+  function stopCipherRain() {
+    if (!rainOverlay) return;
+    rainOverlay.classList.remove("active");
+    if (rainAnimId) {
+      cancelAnimationFrame(rainAnimId);
+      rainAnimId = null;
+    }
+    if (rainTimeoutId) {
+      clearTimeout(rainTimeoutId);
+      rainTimeoutId = null;
+    }
+  }
+
+  function startCipherRain() {
+    if (!rainOverlay || !rainCanvas) return;
+    rainOverlay.classList.add("active");
+    const ctx = rainCanvas.getContext("2d");
+    rainCanvas.width = window.innerWidth;
+    rainCanvas.height = window.innerHeight;
+
+    const glyphs = "0123456789ABCDEFAES256GCM".split("");
+    const fontSize = 15;
+    const columns = Math.floor(rainCanvas.width / fontSize);
+    const drops = Array(columns).fill(1);
+
+    const draw = () => {
+      ctx.fillStyle = "rgba(10, 14, 15, 0.14)";
+      ctx.fillRect(0, 0, rainCanvas.width, rainCanvas.height);
+      ctx.fillStyle = "#00d4aa";
+      ctx.font = `${fontSize}px 'JetBrains Mono', monospace`;
+      for (let i = 0; i < drops.length; i++) {
+        const ch = glyphs[Math.floor(Math.random() * glyphs.length)];
+        ctx.fillText(ch, i * fontSize, drops[i] * fontSize);
+        if (drops[i] * fontSize > rainCanvas.height && Math.random() > 0.975) {
+          drops[i] = 0;
+        }
+        drops[i]++;
+      }
+      rainAnimId = requestAnimationFrame(draw);
+    };
+    draw();
+    rainTimeoutId = setTimeout(stopCipherRain, 7000);
+  }
+
+  if (rainOverlay) {
+    rainOverlay.addEventListener("click", stopCipherRain);
+  }
+
+  // ------------------------------------------------------------------
+  // 7. Easter Egg #2: 5x Shield Logo Click -> Crypto Keyspace Inspector
+  // ------------------------------------------------------------------
+  const inspectorModalEl = document.getElementById("cryptoInspectorModal");
+  const inspectorModal = inspectorModalEl ? new bootstrap.Modal(inspectorModalEl) : null;
+  const brandLogo = document.getElementById("brandLogoSecret");
+  let logoClicks = 0;
+  let logoTimer = null;
+
+  if (brandLogo && inspectorModal) {
+    brandLogo.addEventListener("click", (e) => {
+      logoClicks++;
+      if (logoTimer) clearTimeout(logoTimer);
+      if (logoClicks >= 5) {
+        e.preventDefault();
+        logoClicks = 0;
+        inspectorModal.show();
+      } else {
+        logoTimer = setTimeout(() => { logoClicks = 0; }, 1400);
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 8. Easter Egg #4: Ctrl+K Command Palette
+  // ------------------------------------------------------------------
+  const cmdModalEl = document.getElementById("cmdPaletteModal");
+  const cmdModal = cmdModalEl ? new bootstrap.Modal(cmdModalEl) : null;
+  const cmdTrigger = document.getElementById("cmdPaletteTrigger");
+  const cmdSearch = document.getElementById("cmdSearchInput");
+  const cmdItems = document.querySelectorAll(".cmd-list-item");
+
+  function openCmdPalette() {
+    if (!cmdModal) return;
+    if (cmdSearch) cmdSearch.value = "";
+    cmdItems.forEach((el) => el.classList.remove("d-none"));
+    cmdModal.show();
+    setTimeout(() => { if (cmdSearch) cmdSearch.focus(); }, 180);
+  }
+
+  if (cmdTrigger) {
+    cmdTrigger.addEventListener("click", openCmdPalette);
+  }
+
+  if (cmdSearch) {
+    cmdSearch.addEventListener("input", () => {
+      const q = cmdSearch.value.trim().toLowerCase();
+      cmdItems.forEach((el) => {
+        const text = el.textContent.toLowerCase();
+        el.classList.toggle("d-none", q.length > 0 && !text.includes(q));
+      });
+    });
+  }
+
+  cmdItems.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const href = btn.getAttribute("data-cmd-href");
+      const action = btn.getAttribute("data-cmd-action");
+      if (cmdModal) cmdModal.hide();
+      if (href) {
+        window.location.href = href;
+      } else if (action === "toggle-theme") {
+        toggleTheme();
+      } else if (action === "cipher-rain") {
+        startCipherRain();
+      } else if (action === "crypto-inspector" && inspectorModal) {
+        inspectorModal.show();
+      }
+    });
+  });
+
+  // Global keyboard shortcuts: Ctrl+K, Esc, Konami Code, and typing "matrix"
+  const konami = [
+    "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown",
+    "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a",
+  ];
+  let konamiPos = 0;
+  let typedBuffer = "";
+
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      openCmdPalette();
+      return;
+    }
+    if (e.key === "Escape") {
+      stopCipherRain();
+      return;
+    }
+
+    // Skip sequence listeners when typing inside an input/textarea
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+
+    if (e.key === konami[konamiPos] || e.key.toLowerCase() === konami[konamiPos]) {
+      konamiPos++;
+      if (konamiPos === konami.length) {
+        konamiPos = 0;
+        startCipherRain();
+      }
+    } else {
+      konamiPos = 0;
+    }
+
+    if (e.key.length === 1) {
+      typedBuffer = (typedBuffer + e.key.toLowerCase()).slice(-6);
+      if (typedBuffer === "matrix") {
+        typedBuffer = "";
+        startCipherRain();
+      }
+    }
+  });
 });
