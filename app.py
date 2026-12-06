@@ -50,14 +50,20 @@ from encryption import (
     DecryptionError,
     EncryptionError,
     InvalidFileFormatError,
+    QR_STYLES,
     decrypt_file,
     decrypt_vault_payload,
     encrypt_file,
     encrypt_vault_payload,
     generate_custom_password,
     generate_passphrase,
+    generate_rsa_keypair,
     generate_strong_password,
     inspect_encrypted_header,
+    inspect_henc_header,
+    render_creative_qr_data_uri,
+    rsa_hybrid_decrypt_file,
+    rsa_hybrid_encrypt_file,
 )
 
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -163,7 +169,9 @@ def create_app(config_class=Config) -> Flask:
             response.headers["Strict-Transport-Security"] = (
                 "max-age=31536000; includeSubDomains"
             )
-        if request.path.startswith(("/passwords", "/api/passwords", "/encrypt", "/decrypt", "/download")):
+        if request.path.startswith(
+            ("/passwords", "/api/passwords", "/encrypt", "/decrypt", "/download", "/rsa", "/api/rsa", "/api/qr")
+        ):
             response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
             response.headers["Pragma"] = "no-cache"
         return response
@@ -851,6 +859,199 @@ def create_app(config_class=Config) -> Flask:
     def health_check():
         """Lightweight health check endpoint for Docker / Render deployments."""
         return jsonify({"status": "ok"}), 200
+
+    # ------------------------------------------------------------------
+    # RSA-2048 + AES-256-GCM Hybrid Encryption routes
+    # ------------------------------------------------------------------
+
+    @app.route("/rsa", methods=["GET"])
+    @login_required
+    def rsa_workspace():
+        """Display the RSA-2048 Hybrid Encryption & Keypair workspace."""
+        return render_template("rsa.html", result_operation=None)
+
+    @app.route("/api/rsa/generate-keys", methods=["POST"])
+    @login_required
+    def api_rsa_generate_keys():
+        """Generate a fresh RSA-2048 keypair in memory (never stored on server)."""
+        payload = request.get_json(silent=True) or {}
+        passphrase = payload.get("passphrase") or None
+        keys = generate_rsa_keypair(passphrase=passphrase)
+        return jsonify(keys)
+
+    @app.route("/rsa/encrypt", methods=["POST"])
+    @login_required
+    def rsa_encrypt_route():
+        """Encrypt a file for a recipient's RSA Public Key (.henc)."""
+        uploaded = request.files.get("file")
+        public_pem = (request.form.get("public_pem") or "").strip()
+
+        if uploaded is None or not uploaded.filename:
+            flash("Select a file to encrypt with RSA Hybrid.", "danger")
+            return render_template("rsa.html", result_operation=None), 400
+
+        original_name = _safe_filename(uploaded.filename)
+        if not original_name or not _allowed_extension(
+            original_name, app.config["ALLOWED_ENCRYPT_EXTENSIONS"]
+        ):
+            flash("Unsupported file type for RSA hybrid encryption.", "danger")
+            return render_template("rsa.html", result_operation=None), 400
+
+        unique_prefix = uuid.uuid4().hex[:12]
+        temp_upload_path = os.path.join(
+            app.config["UPLOAD_FOLDER"], f"{unique_prefix}_{original_name}"
+        )
+        display_enc_name = f"{original_name}.henc"
+        stored_enc_name = f"{unique_prefix}_{display_enc_name}"
+        output_enc_path = os.path.join(
+            app.config["ENCRYPTED_FOLDER"], stored_enc_name
+        )
+
+        try:
+            uploaded.save(temp_upload_path)
+            meta = rsa_hybrid_encrypt_file(
+                input_path=temp_upload_path,
+                output_path=output_enc_path,
+                public_pem=public_pem,
+                original_filename=original_name,
+            )
+            op = FileOperation(
+                user_id=g.user.id,
+                original_filename=original_name,
+                encrypted_filename=display_enc_name,
+                stored_filename=stored_enc_name,
+                operation_type="Encrypt",
+                algorithm=meta["algorithm"],
+                file_size=meta["plaintext_size"],
+                operation_status="Success",
+            )
+            db.session.add(op)
+            db.session.commit()
+            flash(
+                f"Hybrid-encrypted '{original_name}' with RSA-2048 + AES-256-GCM.",
+                "success",
+            )
+            return render_template("rsa.html", result_operation=op)
+        except EncryptionError as exc:
+            _safe_remove(output_enc_path)
+            op = FileOperation(
+                user_id=g.user.id,
+                original_filename=original_name,
+                encrypted_filename=display_enc_name,
+                stored_filename=None,
+                operation_type="Encrypt",
+                algorithm="RSA-2048 + AES-256-GCM",
+                file_size=0,
+                operation_status="Failed",
+            )
+            db.session.add(op)
+            db.session.commit()
+            flash(str(exc), "danger")
+            return render_template("rsa.html", result_operation=None), 400
+        finally:
+            _safe_remove(temp_upload_path)
+
+    @app.route("/rsa/decrypt", methods=["POST"])
+    @login_required
+    def rsa_decrypt_route():
+        """Decrypt a `.henc` file using the recipient's RSA Private Key."""
+        uploaded = request.files.get("file")
+        private_pem = (request.form.get("private_pem") or "").strip()
+        passphrase = request.form.get("passphrase") or None
+
+        if uploaded is None or not uploaded.filename:
+            flash("Select a .henc file to decrypt.", "danger")
+            return render_template("rsa.html", result_operation=None), 400
+
+        enc_name = _safe_filename(uploaded.filename)
+        if not enc_name or not enc_name.lower().endswith(".henc"):
+            flash("Only '.henc' files created with RSA Hybrid Encryption are supported.", "danger")
+            return render_template("rsa.html", result_operation=None), 400
+
+        unique_prefix = uuid.uuid4().hex[:12]
+        temp_upload_path = os.path.join(
+            app.config["UPLOAD_FOLDER"], f"{unique_prefix}_{enc_name}"
+        )
+        fallback_original = enc_name[:-5]
+        original_name = fallback_original
+        output_dec_path = None
+
+        try:
+            uploaded.save(temp_upload_path)
+            header_meta = inspect_henc_header(temp_upload_path)
+            original_name = _safe_filename(header_meta["original_filename"]) or fallback_original
+
+            stored_dec_name = f"{unique_prefix}_{original_name}"
+            output_dec_path = os.path.join(
+                app.config["DECRYPTED_FOLDER"], stored_dec_name
+            )
+            meta = rsa_hybrid_decrypt_file(
+                input_path=temp_upload_path,
+                output_path=output_dec_path,
+                private_pem=private_pem,
+                passphrase=passphrase,
+            )
+            op = FileOperation(
+                user_id=g.user.id,
+                original_filename=original_name,
+                encrypted_filename=enc_name,
+                stored_filename=stored_dec_name,
+                operation_type="Decrypt",
+                algorithm=meta["algorithm"],
+                file_size=meta["plaintext_size"],
+                operation_status="Success",
+            )
+            db.session.add(op)
+            db.session.commit()
+            flash(
+                f"RSA unwrapped and authenticated '{original_name}'. Ready to download.",
+                "success",
+            )
+            return render_template("rsa.html", result_operation=op)
+        except (AuthenticationError, InvalidFileFormatError, DecryptionError) as exc:
+            _safe_remove(output_dec_path)
+            op = FileOperation(
+                user_id=g.user.id,
+                original_filename=original_name,
+                encrypted_filename=enc_name,
+                stored_filename=None,
+                operation_type="Decrypt",
+                algorithm="RSA-2048 + AES-256-GCM",
+                file_size=0,
+                operation_status="Failed",
+            )
+            db.session.add(op)
+            db.session.commit()
+            flash(str(exc), "danger")
+            return render_template("rsa.html", result_operation=None), 400
+        finally:
+            _safe_remove(temp_upload_path)
+
+    # ------------------------------------------------------------------
+    # Creative Branded CipherQR Key Sharing endpoint
+    # ------------------------------------------------------------------
+
+    @app.route("/api/qr/render", methods=["POST"])
+    @login_required
+    def api_render_qr():
+        """Render a custom branded CipherQR PNG locally as a data URI."""
+        payload = request.get_json(silent=True) or {}
+        data = (payload.get("data") or "").strip()
+        style = payload.get("style", "emerald")
+        caption = (payload.get("caption") or "CIPHERVAULT · SCAN TO TRANSFER KEY").strip()
+
+        if style not in QR_STYLES:
+            style = "emerald"
+
+        try:
+            data_uri = render_creative_qr_data_uri(
+                data=data,
+                style_key=style,
+                caption=caption,
+            )
+            return jsonify({"data_uri": data_uri, "style": style})
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
 
     return app
 

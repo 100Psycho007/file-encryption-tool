@@ -21,11 +21,11 @@ Use this script alongside `docs/CipherVault_Presentation.pptx` for your academic
 ### Slide 5 — Database Design & Zero-Knowledge Security
 > "SQLite stores four tables: `users`, `file_operations`, `application_settings`, and `password_vault_entries`. Crucially, we never store plaintext file encryption passwords, Master Vault Passphrases, or raw cryptographic keys in the database. Login credentials use salted Werkzeug password hashes, and downloads enforce strict per-user authorization."
 
-### Slide 6 & 7 — Live Application Interface
-> "Here is the live web interface: the Dashboard displays real-time encryption statistics and recent activity; the Encryptor provides drag-and-drop uploads, a strength meter, and one-click strong password generation; the Decryptor verifies integrity before restoring the original filename; and the History view supports filtering and instant Dark/Light theme switching."
+### Slide 6 & 7 — Redesigned UI, RSA Hybrid & Creative CipherQR
+> "Here is the redesigned CipherVault interface with a clean 240px Obsidian Dark sidebar and Swiss Editorial Light mode. On `/rsa`, users generate 2048-bit RSA keypairs in memory—private keys never touch the server—and encrypt files into `.henc` containers for any recipient's public key. On `/passwords`, users can share keys via **CipherQR**—custom locally-rendered gradient QR art with a centered CipherVault shield emblem and 30% error correction."
 
-### Slide 8 — Zero-Knowledge Password Generator & Vault
-> "Going beyond the base specification, I built a dedicated `/passwords` workspace. It generates customizable random passwords or Diceware-style passphrases with live Shannon entropy calculations, and lets users lock credentials into an encrypted vault using a separate Master Vault Passphrase—storing only AES-256-GCM ciphertext, salt, and nonce in SQLite."
+### Slide 8 — Asymmetric RSA Hybrid & Zero-Knowledge Vault
+> "In real-world systems like HTTPS and PGP, RSA and AES work together: AES-256-GCM encrypts large files at high speed, while RSA-OAEP-SHA256 wraps the random 32-byte AES session key so no shared password ever needs to be transmitted. Alongside this, the `/passwords` workspace provides a customizable password/passphrase generator and a zero-knowledge AES-256-GCM vault unlocked only by a separate Master Vault Passphrase."
 
 ### Slide 9 — Automated Security Testing
 > "Security projects are only as strong as their verification. I wrote an automated `pytest` suite covering TXT, PDF, image, empty, and multi-megabyte chunked files, wrong-password rejection, flipped ciphertext bits, truncated and appended files, distinct outputs when encrypting the same file twice, cross-user `403` download isolation, and zero-knowledge vault tamper checks."
@@ -45,8 +45,9 @@ Use this script alongside `docs/CipherVault_Presentation.pptx` for your academic
 4. **Demonstrate Tamper / Wrong Password Protection** on `/decrypt`:
    - Upload the `.enc` file with an **incorrect password** -> show the authentication error banner.
    - Retry with the **correct password** -> show successful verification and download the restored original file.
-5. **Show `/passwords`**:
-   - Generate a 5-word passphrase, save an entry using a Master Vault Passphrase, then click **Unlock** to decrypt it in memory.
-6. **Show `/history` & Theme Toggle**:
-   - Toggle Dark/Light mode in the navbar and show the recorded Success/Failed audit trail.
-7. **Run `pytest -v`** briefly in the terminal to show all automated security tests passing.
+5. **Show `/rsa` (RSA-2048 Hybrid Encryption):**
+   - Click **Generate RSA-2048 Keypair**, show the SHA-256 fingerprint, click **Fill Forms Below**, encrypt a file into `.henc`, and decrypt it with the Private Key.
+6. **Show `/passwords` + Creative CipherQR:**
+   - Generate a 5-word passphrase, click **Show as CipherQR**, switch between **Emerald Cyber**, **Cobalt Blueprint**, and **Stealth Gold**, save an entry with a Master Vault Passphrase, and click **Unlock**.
+7. **Show `/history`, Theme Toggle & Easter Eggs:**
+   - Toggle Dark/Light mode in the sidebar, press `Ctrl+K` for the Command Palette (or click the shield logo 5× / type `matrix` for Cipher Rain!), and run `pytest -v` (`27 passed`).

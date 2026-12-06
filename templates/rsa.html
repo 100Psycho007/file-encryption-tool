@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}RSA Hybrid Encryption{% endblock %}
+{% block topbar_title %}RSA-2048 + AES-256-GCM Hybrid{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+  <div>
+    <h1 class="h3 mb-1">RSA-2048 + AES-256-GCM Hybrid Encryption</h1>
+    <p class="text-muted-custom small mb-0">Passwordless asymmetric key exchange: wrap a random 256-bit AES session key with the recipient's RSA Public Key.</p>
+  </div>
+</div>
+
+{% if result_operation %}
+<div class="result-banner mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+  <div>
+    <div class="fw-semibold">
+      {% if result_operation.operation_type == 'Encrypt' %}
+        RSA Hybrid Encryption Complete
+      {% else %}
+        RSA Unwrapped &amp; Authenticated
+      {% endif %}
+    </div>
+    <div class="small text-muted-custom mono">
+      {% if result_operation.operation_type == 'Encrypt' %}
+        {{ result_operation.encrypted_filename }}
+      {% else %}
+        {{ result_operation.original_filename }}
+      {% endif %}
+      · {{ result_operation.human_size }} · {{ result_operation.algorithm }}
+    </div>
+  </div>
+  <a href="{{ url_for('download_file', op_id=result_operation.id) }}" class="btn btn-vault-emerald">Download output</a>
+</div>
+{% endif %}
+
+<!-- Step 1: RSA-2048 Keypair Generator -->
+<div class="vault-panel p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="h5 mb-0">1. RSA-2048 Keypair Studio</h2>
+      <div class="small text-muted-custom">Private keys are generated in memory and never saved to the server.</div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <input type="password" id="rsaKeyPassphrase" class="form-control form-control-sm mono" style="width: 220px;" placeholder="Optional private key passphrase">
+      <button type="button" id="generateRsaKeysBtn" class="btn btn-sm btn-vault-primary">Generate RSA-2048 Keypair</button>
+    </div>
+  </div>
+
+  <div id="rsaKeyResult" class="d-none">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 px-3 py-2 rounded" style="background: var(--bg-surface-2); border: 1px solid var(--border-color);">
+      <span class="small text-muted-custom">SHA-256 Public Key Fingerprint: <strong id="rsaFingerprint" class="mono" style="color: var(--text-primary);"></strong></span>
+      <div class="d-flex gap-2">
+        <button type="button" id="rsaPubQrBtn" class="btn btn-sm btn-vault-primary">Share Public Key via CipherQR</button>
+        <button type="button" id="useRsaKeysDemoBtn" class="btn btn-sm btn-vault-ghost">Fill Forms Below ↓</button>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <label for="genPublicPem" class="form-label mb-0">Public Key (safe to share)</label>
+          <button type="button" id="downloadPubPemBtn" class="btn btn-sm btn-vault-ghost py-0 px-2">Download .pem</button>
+        </div>
+        <textarea id="genPublicPem" class="form-control mono small" rows="5" readonly></textarea>
+      </div>
+      <div class="col-md-6">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <label for="genPrivatePem" class="form-label mb-0">Private Key (keep secret!)</label>
+          <button type="button" id="downloadPrivPemBtn" class="btn btn-sm btn-vault-ghost py-0 px-2">Download .pem</button>
+        </div>
+        <textarea id="genPrivatePem" class="form-control mono small" rows="5" readonly></textarea>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Step 2 & 3: Hybrid Encrypt & Hybrid Decrypt side-by-side -->
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="vault-panel p-4 h-100">
+      <h2 class="h5 mb-1">2. Hybrid Encrypt (.henc)</h2>
+      <p class="small text-muted-custom mb-3">Locks file with random AES-256-GCM key wrapped by recipient's RSA Public Key.</p>
+
+      <form method="post" action="{{ url_for('rsa_encrypt_route') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-3">
+          <label for="rsaEncFile" class="form-label">Select file to encrypt</label>
+          <input type="file" id="rsaEncFile" name="file" class="form-control" required>
+        </div>
+        <div class="mb-3">
+          <label for="rsaEncPublicPem" class="form-label">Recipient's RSA Public Key (PEM)</label>
+          <textarea id="rsaEncPublicPem" name="public_pem" class="form-control mono small" rows="5" required placeholder="-----BEGIN PUBLIC KEY-----&#10;...&#10;-----END PUBLIC KEY-----"></textarea>
+        </div>
+        <button type="submit" class="btn btn-vault-primary w-100">Encrypt with RSA + AES-256-GCM</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="vault-panel p-4 h-100">
+      <h2 class="h5 mb-1">3. Hybrid Decrypt (.henc)</h2>
+      <p class="small text-muted-custom mb-3">Unwraps AES session key with your RSA Private Key and verifies every GCM chunk.</p>
+
+      <form method="post" action="{{ url_for('rsa_decrypt_route') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-3">
+          <label for="rsaDecFile" class="form-label">Select .henc file</label>
+          <input type="file" id="rsaDecFile" name="file" accept=".henc" class="form-control" required>
+        </div>
+        <div class="mb-3">
+          <label for="rsaDecPrivatePem" class="form-label">Your RSA Private Key (PEM)</label>
+          <textarea id="rsaDecPrivatePem" name="private_pem" class="form-control mono small" rows="4" required placeholder="-----BEGIN PRIVATE KEY-----&#10;...&#10;-----END PRIVATE KEY-----"></textarea>
+        </div>
+        <div class="mb-3">
+          <label for="rsaDecPassphrase" class="form-label">Private key passphrase <span class="text-muted-custom fw-normal">(if encrypted)</span></label>
+          <input type="password" id="rsaDecPassphrase" name="passphrase" class="form-control mono" placeholder="Leave blank if unencrypted">
+        </div>
+        <button type="submit" class="btn btn-vault-emerald w-100">Unwrap &amp; Decrypt File</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

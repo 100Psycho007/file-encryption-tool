@@ -29,7 +29,10 @@ Storing confidential files in plaintext exposes users to several risks:
 - **Per-Chunk Nonce & Header Integrity:** Uses a fresh 12-byte base nonce XORed with each chunk index and binds the container header, chunk sequence, and final-chunk flag into GCM Additional Authenticated Data (AAD).
 - **Tamper & Failure Protection:** Automatically rejects wrong passwords, flipped ciphertext bits, truncated files, or trailing bytes—and guarantees **no partial decrypted file** is ever left on disk on failure.
 - **Multi-User Authentication & Isolation:** Supports user registration and login with salted password hashes (`werkzeug.security`), isolating activity logs and downloads per user (`403 Forbidden` on unauthorized access).
+- **RSA-2048 + AES-256-GCM Hybrid Encryption (`/rsa`):** Generate RSA-2048 PEM keypairs in memory (private keys never stored on server), wrap random 256-bit AES session keys with RSA-OAEP-SHA256, and stream-encrypt files into `.henc` containers for passwordless recipient sharing.
+- **Creative Branded CipherQR Key Transfer:** Locally rendered high-error-correction (Level H, 30%) artistic QR codes with gradient rounded/diamond modules, stylized finder eyes, and a centered CipherVault shield emblem in 3 themes (**Emerald Cyber**, **Cobalt Blueprint**, **Stealth Gold**) — zero external API calls.
 - **Built-in Password Generator & Zero-Knowledge Password Vault (`/passwords`):** Generates customizable random passwords (8–64 chars, character-set controls, ambiguous-character filter) and Diceware-style passphrases with live Shannon entropy calculations, plus an AES-256-GCM encrypted Password Vault unlocked only in memory via a separate **Master Vault Passphrase**.
+- **OWASP Security Hardening:** Per-session CSRF synchronizer tokens, strict `Content-Security-Policy` (zero inline JS), `HSTS`, `X-Frame-Options: DENY`, `Cache-Control: no-store`, brute-force IP rate limiting (`429`), `0` Bandit High/Medium issues, and `0` `pip-audit` CVEs.
 - **Portable Live Web Deployment:** Includes `Dockerfile`, `render.yaml` Blueprint, `Procfile`, `gunicorn`, and a `/health` endpoint for one-click deployment on Render, Railway, or Fly.io.
 - **Activity History & Dashboard:** Tracks files encrypted, files decrypted, total data processed, and failed/blocked attempts with search and status filters.
 - **Persistent Dark / Light Theme:** Per-user preferences saved in SQLite (`application_settings`).
@@ -151,16 +154,16 @@ file-encryption-tool/
 
 ## 8. Screenshots
 
-### Security Dashboard (Dark Mode)
+### Security Dashboard (Obsidian Dark Sidebar)
 ![CipherVault Dashboard](static/screenshots/dashboard.png)
 
-### File Encryptor with Strong Password Generator
-![CipherVault Encrypt Page](static/screenshots/encrypt.png)
+### RSA-2048 + AES-256-GCM Hybrid Encryption Studio (`/rsa`)
+![CipherVault RSA Hybrid](static/screenshots/rsa_hybrid.png)
 
-### File Decryptor with Integrity Verification
-![CipherVault Decrypt Page](static/screenshots/decrypt.png)
+### Zero-Knowledge Password Vault & Creative CipherQR (`/passwords`)
+![CipherVault CipherQR](static/screenshots/passwords_cipherqr.png)
 
-### Activity History (Light Mode)
+### Activity History (Swiss Editorial Light Mode)
 ![CipherVault History Light Mode](static/screenshots/history_light.png)
 
 ---
@@ -180,7 +183,7 @@ file-encryption-tool/
 pytest -v
 ```
 
-The automated test suite (`18` tests) verifies:
+The automated test suite (`27` tests) verifies:
 - Encrypting & decrypting TXT, PDF, image, empty (0-byte), and multi-megabyte chunked files
 - Exact byte-for-byte restoration with the correct password
 - Authentication failure and zero partial output files on wrong passwords

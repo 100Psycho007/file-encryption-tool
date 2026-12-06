@@ -36,6 +36,7 @@
         <a href="{{ url_for('index') }}" class="sidebar-link {% if request.endpoint == 'index' %}active{% endif %}">Dashboard</a>
         <a href="{{ url_for('encrypt_route') }}" class="sidebar-link {% if request.endpoint == 'encrypt_route' %}active{% endif %}">Encrypt File</a>
         <a href="{{ url_for('decrypt_route') }}" class="sidebar-link {% if request.endpoint == 'decrypt_route' %}active{% endif %}">Decrypt File</a>
+        <a href="{{ url_for('rsa_workspace') }}" class="sidebar-link {% if request.endpoint in ('rsa_workspace', 'rsa_encrypt_route', 'rsa_decrypt_route') %}active{% endif %}">RSA Hybrid</a>
         <a href="{{ url_for('passwords') }}" class="sidebar-link {% if request.endpoint == 'passwords' %}active{% endif %}">Password Vault</a>
         <a href="{{ url_for('history') }}" class="sidebar-link {% if request.endpoint == 'history' %}active{% endif %}">Activity History</a>
         <a href="{{ url_for('settings') }}" class="sidebar-link {% if request.endpoint == 'settings' %}active{% endif %}">Settings</a>
@@ -111,6 +112,7 @@
           <button type="button" class="cmd-list-item" data-cmd-href="{{ url_for('index') }}"><span>Go to Dashboard</span><span class="kbd-hint">/</span></button>
           <button type="button" class="cmd-list-item" data-cmd-href="{{ url_for('encrypt_route') }}"><span>Encrypt a File</span><span class="kbd-hint">/encrypt</span></button>
           <button type="button" class="cmd-list-item" data-cmd-href="{{ url_for('decrypt_route') }}"><span>Decrypt a .enc File</span><span class="kbd-hint">/decrypt</span></button>
+          <button type="button" class="cmd-list-item" data-cmd-href="{{ url_for('rsa_workspace') }}"><span>RSA-2048 Hybrid Encryption &amp; Keys</span><span class="kbd-hint">/rsa</span></button>
           <button type="button" class="cmd-list-item" data-cmd-href="{{ url_for('passwords') }}"><span>Open Password Vault &amp; Generator</span><span class="kbd-hint">/passwords</span></button>
           <button type="button" class="cmd-list-item" data-cmd-href="{{ url_for('history') }}"><span>View Activity History</span><span class="kbd-hint">/history</span></button>
           <button type="button" class="cmd-list-item" data-cmd-href="{{ url_for('settings') }}"><span>Application Settings</span><span class="kbd-hint">/settings</span></button>
@@ -143,6 +145,34 @@
             </ul>
           </div>
           <div class="text-muted-custom">Tip: Try the Konami Code (<span class="mono">↑↑↓↓←→←→BA</span>) or type <span class="mono">matrix</span> outside an input box.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Creative Branded CipherQR Modal -->
+  <div class="modal fade" id="cipherQrModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content vault-panel">
+        <div class="modal-header border-0 pb-0">
+          <h3 class="h5 modal-title">CipherQR · Creative Key Transfer</h3>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body text-center">
+          <div class="d-flex justify-content-center gap-2 mb-3">
+            <button type="button" class="btn btn-sm btn-vault-primary qr-style-btn" data-qr-style="emerald">Emerald Cyber</button>
+            <button type="button" class="btn btn-sm btn-vault-ghost qr-style-btn" data-qr-style="cobalt">Cobalt Blueprint</button>
+            <button type="button" class="btn btn-sm btn-vault-ghost qr-style-btn" data-qr-style="gold">Stealth Gold</button>
+          </div>
+          <div class="d-flex justify-content-center mb-3">
+            <img id="cipherQrPreviewImg" alt="CipherQR Key Code" class="img-fluid rounded" style="max-width: 310px; border: 1px solid var(--border-color);">
+          </div>
+          <div id="cipherQrError" class="alert alert-danger d-none py-2 small"></div>
+          <div class="small text-muted-custom mb-3">Generated 100% locally with High Error Correction (30%) and CipherVault shield emblem.</div>
+          <div class="d-flex justify-content-center gap-2">
+            <a id="cipherQrDownloadLink" href="#" download="ciphervault-key-qr.png" class="btn btn-sm btn-vault-emerald">Download PNG</a>
+            <button type="button" class="btn btn-sm btn-vault-ghost" data-bs-dismiss="modal">Close</button>
+          </div>
         </div>
       </div>
     </div>

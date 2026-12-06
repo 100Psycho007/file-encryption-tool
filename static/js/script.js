@@ -566,4 +566,181 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
   });
+
+  // ------------------------------------------------------------------
+  // 9. Creative Branded CipherQR Modal Controller (Shared across pages)
+  // ------------------------------------------------------------------
+  const qrModalEl = document.getElementById("cipherQrModal");
+  const qrModal = qrModalEl ? new bootstrap.Modal(qrModalEl) : null;
+  const qrImg = document.getElementById("cipherQrPreviewImg");
+  const qrErr = document.getElementById("cipherQrError");
+  const qrDl = document.getElementById("cipherQrDownloadLink");
+  const qrStyleBtns = document.querySelectorAll(".qr-style-btn");
+  let activeQrPayload = "";
+  let activeQrCaption = "CIPHERVAULT · SCAN TO TRANSFER KEY";
+  let activeQrStyle = "emerald";
+
+  async function renderCipherQr(style) {
+    if (!activeQrPayload || !qrImg) return;
+    activeQrStyle = style || activeQrStyle;
+    qrStyleBtns.forEach((b) => {
+      const match = b.getAttribute("data-qr-style") === activeQrStyle;
+      b.classList.toggle("btn-vault-primary", match);
+      b.classList.toggle("btn-vault-ghost", !match);
+    });
+    if (qrErr) qrErr.classList.add("d-none");
+
+    const res = await fetch("/api/qr/render", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": csrfToken,
+      },
+      body: JSON.stringify({
+        data: activeQrPayload,
+        style: activeQrStyle,
+        caption: activeQrCaption,
+      }),
+    });
+    const out = await res.json();
+    if (!res.ok) {
+      if (qrErr) {
+        qrErr.textContent = out.error || "Could not render CipherQR.";
+        qrErr.classList.remove("d-none");
+      }
+      return;
+    }
+    qrImg.src = out.data_uri;
+    if (qrDl) {
+      qrDl.href = out.data_uri;
+      qrDl.download = `ciphervault-${activeQrStyle}-qr.png`;
+    }
+  }
+
+  function openCipherQr(data, caption) {
+    if (!data || !qrModal) return;
+    activeQrPayload = data;
+    activeQrCaption = caption || "CIPHERVAULT · SCAN TO TRANSFER KEY";
+    qrModal.show();
+    renderCipherQr(activeQrStyle);
+  }
+
+  qrStyleBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      renderCipherQr(btn.getAttribute("data-qr-style"));
+    });
+  });
+
+  const openGenQrBtn = document.getElementById("openGenQrBtn");
+  if (openGenQrBtn) {
+    openGenQrBtn.addEventListener("click", () => {
+      const out = document.getElementById("generatedOutput");
+      if (out && out.value) openCipherQr(out.value, "CIPHERVAULT · GENERATED KEY");
+    });
+  }
+
+  const unlockQrBtn = document.getElementById("unlockQrBtn");
+  if (unlockQrBtn) {
+    unlockQrBtn.addEventListener("click", () => {
+      const sec = document.getElementById("unlockedSecretField");
+      if (sec && sec.value) openCipherQr(sec.value, "CIPHERVAULT · VAULT SECRET");
+    });
+  }
+
+  const encryptQrBtn = document.getElementById("encryptQrBtn");
+  if (encryptQrBtn && pwdInput) {
+    encryptQrBtn.addEventListener("click", () => {
+      if (pwdInput.value) {
+        openCipherQr(pwdInput.value, "CIPHERVAULT · FILE ENCRYPTION KEY");
+      } else {
+        pwdInput.focus();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 10. RSA-2048 Keypair Studio (/rsa)
+  // ------------------------------------------------------------------
+  const genRsaBtn = document.getElementById("generateRsaKeysBtn");
+  const rsaResultBox = document.getElementById("rsaKeyResult");
+  const genPubPem = document.getElementById("genPublicPem");
+  const genPrivPem = document.getElementById("genPrivatePem");
+  const rsaFpEl = document.getElementById("rsaFingerprint");
+
+  function downloadTextFile(filename, content) {
+    const blob = new Blob([content], { type: "application/x-pem-file" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  if (genRsaBtn) {
+    genRsaBtn.addEventListener("click", async () => {
+      genRsaBtn.disabled = true;
+      const origText = genRsaBtn.textContent;
+      genRsaBtn.textContent = "Generating 2048-bit RSA…";
+      try {
+        const passInput = document.getElementById("rsaKeyPassphrase");
+        const res = await fetch("/api/rsa/generate-keys", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": csrfToken,
+          },
+          body: JSON.stringify({ passphrase: passInput ? passInput.value : "" }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (genPubPem) genPubPem.value = data.public_pem;
+          if (genPrivPem) genPrivPem.value = data.private_pem;
+          if (rsaFpEl) rsaFpEl.textContent = data.fingerprint;
+          if (rsaResultBox) rsaResultBox.classList.remove("d-none");
+        }
+      } finally {
+        genRsaBtn.disabled = false;
+        genRsaBtn.textContent = origText;
+      }
+    });
+  }
+
+  const dlPubBtn = document.getElementById("downloadPubPemBtn");
+  if (dlPubBtn && genPubPem) {
+    dlPubBtn.addEventListener("click", () => {
+      if (genPubPem.value) downloadTextFile("ciphervault_public.pem", genPubPem.value);
+    });
+  }
+
+  const dlPrivBtn = document.getElementById("downloadPrivPemBtn");
+  if (dlPrivBtn && genPrivPem) {
+    dlPrivBtn.addEventListener("click", () => {
+      if (genPrivPem.value) downloadTextFile("ciphervault_private.pem", genPrivPem.value);
+    });
+  }
+
+  const useRsaDemoBtn = document.getElementById("useRsaKeysDemoBtn");
+  if (useRsaDemoBtn && genPubPem && genPrivPem) {
+    useRsaDemoBtn.addEventListener("click", () => {
+      const encPub = document.getElementById("rsaEncPublicPem");
+      const decPriv = document.getElementById("rsaDecPrivatePem");
+      const keyPass = document.getElementById("rsaKeyPassphrase");
+      const decPass = document.getElementById("rsaDecPassphrase");
+      if (encPub) encPub.value = genPubPem.value;
+      if (decPriv) decPriv.value = genPrivPem.value;
+      if (keyPass && decPass && keyPass.value) decPass.value = keyPass.value;
+    });
+  }
+
+  const rsaPubQrBtn = document.getElementById("rsaPubQrBtn");
+  if (rsaPubQrBtn && genPubPem) {
+    rsaPubQrBtn.addEventListener("click", () => {
+      if (genPubPem.value) {
+        openCipherQr(genPubPem.value, "CIPHERVAULT · RSA-2048 PUBLIC KEY");
+      }
+    });
+  }
 });

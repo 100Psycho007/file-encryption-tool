@@ -297,6 +297,12 @@ h1, h2, h3, h4, .brand-title {
   box-shadow: var(--shadow-subtle);
 }
 
+.modal-content.vault-panel {
+  background-color: var(--bg-surface) !important;
+  color: var(--text-primary);
+  opacity: 1;
+}
+
 .summary-strip {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
