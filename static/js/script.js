@@ -8,6 +8,9 @@
  */
 
 document.addEventListener("DOMContentLoaded", () => {
+  const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+  const csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : "";
+
   // 1. Theme toggle
   const themeBtn = document.getElementById("themeToggleBtn");
   if (themeBtn) {
@@ -20,7 +23,10 @@ document.addEventListener("DOMContentLoaded", () => {
       try {
         await fetch("/api/theme", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": csrfToken,
+          },
           body: JSON.stringify({ theme: next }),
         });
       } catch (_err) {
@@ -193,5 +199,169 @@ document.addEventListener("DOMContentLoaded", () => {
 
   if (pwdInput && strengthBar) {
     pwdInput.addEventListener("input", () => updatePasswordStrength(pwdInput.value));
+  }
+
+  // 6. Password Generator & Zero-Knowledge Vault page (/passwords)
+  const modeRandomBtn = document.getElementById("modeRandomBtn");
+  const modePassphraseBtn = document.getElementById("modePassphraseBtn");
+  if (modeRandomBtn && modePassphraseBtn) {
+    let genMode = "random";
+    const randomControls = document.getElementById("randomControls");
+    const passphraseControls = document.getElementById("passphraseControls");
+    const outputEl = document.getElementById("generatedOutput");
+    const entropyEl = document.getElementById("genEntropyBadge");
+    const strengthEl = document.getElementById("genStrengthText");
+    const lenSlider = document.getElementById("genLength");
+    const lenVal = document.getElementById("genLengthVal");
+    const wordsSlider = document.getElementById("genWords");
+    const wordsVal = document.getElementById("genWordsVal");
+
+    if (lenSlider) lenSlider.addEventListener("input", () => { lenVal.textContent = lenSlider.value; });
+    if (wordsSlider) wordsSlider.addEventListener("input", () => { wordsVal.textContent = wordsSlider.value; });
+
+    const runGenerate = async () => {
+      const body = genMode === "passphrase"
+        ? {
+            mode: "passphrase",
+            word_count: parseInt(wordsSlider.value, 10),
+            separator: document.getElementById("genSeparator").value,
+            capitalize: document.getElementById("optCapitalize").checked,
+            include_number: document.getElementById("optIncludeNum").checked,
+          }
+        : {
+            mode: "random",
+            length: parseInt(lenSlider.value, 10),
+            use_upper: document.getElementById("optUpper").checked,
+            use_lower: document.getElementById("optLower").checked,
+            use_digits: document.getElementById("optDigits").checked,
+            use_symbols: document.getElementById("optSymbols").checked,
+            exclude_ambiguous: document.getElementById("optNoAmbiguous").checked,
+          };
+
+      const res = await fetch("/api/passwords/generate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken,
+        },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        outputEl.value = data.password;
+        entropyEl.textContent = `${data.entropy_bits} bits`;
+        strengthEl.textContent = data.strength;
+      }
+    };
+
+    const setMode = (mode) => {
+      genMode = mode;
+      if (mode === "random") {
+        modeRandomBtn.classList.add("active-encrypt");
+        modeRandomBtn.classList.remove("bg-transparent");
+        modePassphraseBtn.classList.remove("active-encrypt");
+        modePassphraseBtn.classList.add("bg-transparent");
+        randomControls.classList.remove("d-none");
+        passphraseControls.classList.add("d-none");
+      } else {
+        modePassphraseBtn.classList.add("active-encrypt");
+        modePassphraseBtn.classList.remove("bg-transparent");
+        modeRandomBtn.classList.remove("active-encrypt");
+        modeRandomBtn.classList.add("bg-transparent");
+        passphraseControls.classList.remove("d-none");
+        randomControls.classList.add("d-none");
+      }
+      runGenerate();
+    };
+
+    modeRandomBtn.addEventListener("click", () => setMode("random"));
+    modePassphraseBtn.addEventListener("click", () => setMode("passphrase"));
+    document.getElementById("runGeneratorBtn").addEventListener("click", runGenerate);
+    document.getElementById("copyGenOutputBtn").addEventListener("click", async () => {
+      if (!outputEl.value) return;
+      try { await navigator.clipboard.writeText(outputEl.value); } catch (_e) {}
+    });
+    document.getElementById("useInVaultBtn").addEventListener("click", () => {
+      const target = document.getElementById("vaultSecret");
+      if (target && outputEl.value) {
+        target.value = outputEl.value;
+        target.focus();
+      }
+    });
+
+    runGenerate();
+
+    // Delete confirmation without inline onclick
+    document.querySelectorAll(".delete-vault-form").forEach((form) => {
+      form.addEventListener("submit", (e) => {
+        if (!window.confirm("Delete this encrypted entry?")) {
+          e.preventDefault();
+        }
+      });
+    });
+
+    // Vault Unlock modal
+    let activeEntryId = null;
+    const unlockModalEl = document.getElementById("unlockModal");
+    const unlockModal = unlockModalEl ? new bootstrap.Modal(unlockModalEl) : null;
+    const unlockTitle = document.getElementById("unlockEntryTitle");
+    const unlockInput = document.getElementById("unlockPassphraseInput");
+    const unlockError = document.getElementById("unlockErrorBox");
+    const unlockResult = document.getElementById("unlockResultBox");
+    const unlockedSecret = document.getElementById("unlockedSecretField");
+    const unlockedNotesWrap = document.getElementById("unlockedNotesWrap");
+    const unlockedNotesText = document.getElementById("unlockedNotesText");
+
+    document.querySelectorAll(".unlock-entry-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeEntryId = btn.getAttribute("data-entry-id");
+        unlockTitle.textContent = btn.getAttribute("data-entry-label");
+        unlockInput.value = "";
+        unlockError.classList.add("d-none");
+        unlockResult.classList.add("d-none");
+        if (unlockModal) unlockModal.show();
+        setTimeout(() => unlockInput.focus(), 200);
+      });
+    });
+
+    const confirmUnlockBtn = document.getElementById("confirmUnlockBtn");
+    if (confirmUnlockBtn) {
+      confirmUnlockBtn.addEventListener("click", async () => {
+        if (!activeEntryId) return;
+        unlockError.classList.add("d-none");
+        unlockResult.classList.add("d-none");
+
+        const res = await fetch(`/api/passwords/${activeEntryId}/unlock`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": csrfToken,
+          },
+          body: JSON.stringify({ master_passphrase: unlockInput.value }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          unlockError.textContent = data.error || "Failed to decrypt entry.";
+          unlockError.classList.remove("d-none");
+          return;
+        }
+        unlockedSecret.value = data.secret;
+        if (data.notes) {
+          unlockedNotesText.textContent = data.notes;
+          unlockedNotesWrap.classList.remove("d-none");
+        } else {
+          unlockedNotesWrap.classList.add("d-none");
+        }
+        unlockResult.classList.remove("d-none");
+      });
+    }
+
+    const copyUnlockedBtn = document.getElementById("copyUnlockedBtn");
+    if (copyUnlockedBtn) {
+      copyUnlockedBtn.addEventListener("click", async () => {
+        if (!unlockedSecret.value) return;
+        try { await navigator.clipboard.writeText(unlockedSecret.value); } catch (_e) {}
+      });
+    }
   }
 });

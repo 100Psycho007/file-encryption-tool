@@ -26,6 +26,7 @@
       </div>
 
       <form method="post" action="{{ url_for('decrypt_route') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="mb-4">
           <label class="form-label">Select encrypted file (<span class="mono">.enc</span>)</label>
           <input type="file" id="fileInput" name="file" accept=".enc" class="d-none" required>

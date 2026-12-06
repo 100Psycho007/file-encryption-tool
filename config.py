@@ -6,6 +6,7 @@ allowed file extensions, and cryptographic defaults.
 """
 
 import os
+from datetime import timedelta
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
@@ -45,9 +46,17 @@ class Config:
     # Allowed file extension for decryption
     ALLOWED_DECRYPT_EXTENSIONS = {"enc"}
 
-    # Session cookie hardening
+    # Session cookie & CSRF hardening
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SECURE = bool(
+        os.environ.get("RENDER")
+        or os.environ.get("RAILWAY_ENVIRONMENT")
+        or os.environ.get("SESSION_COOKIE_SECURE") == "1"
+    )
+    PERMANENT_SESSION_LIFETIME = timedelta(hours=8)
+    CSRF_ENABLED = True
+    RATE_LIMIT_ENABLED = True
 
 
 class TestConfig(Config):
@@ -56,3 +65,6 @@ class TestConfig(Config):
     TESTING = True
     SECRET_KEY = "test-secret-key-not-for-production"
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SESSION_COOKIE_SECURE = False
+    CSRF_ENABLED = False
+    RATE_LIMIT_ENABLED = False

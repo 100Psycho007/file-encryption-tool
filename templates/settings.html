@@ -9,6 +9,7 @@
 
     <div class="vault-panel p-4">
       <form method="post" action="{{ url_for('settings') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="mb-3">
           <label for="theme" class="form-label">Interface theme</label>
           <select id="theme" name="theme" class="form-select">

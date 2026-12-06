@@ -9,10 +9,15 @@ Provides:
 - Filterable operation history and per-user theme/output settings
 """
 
+import hmac
 import os
 import re
+import secrets
+import time
 import uuid
+from collections import defaultdict, deque
 from functools import wraps
+from threading import Lock
 from typing import Optional
 
 from flask import (
@@ -29,6 +34,7 @@ from flask import (
     url_for,
 )
 from werkzeug.exceptions import RequestEntityTooLarge
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import secure_filename
 
 from config import Config
@@ -62,6 +68,13 @@ def create_app(config_class=Config) -> Flask:
     app = Flask(__name__)
     app.config.from_object(config_class)
 
+    # Trust X-Forwarded-For / X-Forwarded-Proto behind Render, Railway, or Fly.io
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+    # Thread-safe sliding-window rate limiter store (bucket -> timestamps)
+    rate_lock = Lock()
+    rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+
     # Ensure runtime directories exist
     for folder in (
         app.config["INSTANCE_DIR"],
@@ -74,6 +87,86 @@ def create_app(config_class=Config) -> Flask:
     db.init_app(app)
     with app.app_context():
         db.create_all()
+
+    # ------------------------------------------------------------------
+    # CSRF protection, rate limiting, and HTTP security headers
+    # ------------------------------------------------------------------
+
+    def get_csrf_token() -> str:
+        """Return or initialize the per-session synchronizer CSRF token."""
+        token = session.get("_csrf_token")
+        if not token:
+            token = secrets.token_hex(32)
+            session["_csrf_token"] = token
+        return token
+
+    @app.context_processor
+    def inject_security_helpers():
+        return {"csrf_token": get_csrf_token}
+
+    @app.before_request
+    def enforce_csrf_protection() -> None:
+        """Validate CSRF token on all state-changing HTTP methods."""
+        if not app.config.get("CSRF_ENABLED", True):
+            return
+        if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+            return
+        expected = session.get("_csrf_token")
+        provided = (
+            request.form.get("csrf_token")
+            or request.headers.get("X-CSRF-Token")
+            or ""
+        )
+        if not expected or not provided or not hmac.compare_digest(expected, provided):
+            if request.path.startswith("/api/"):
+                abort(403, description="Invalid or missing CSRF token.")
+            flash("Your session expired or the security token was invalid. Please try again.", "danger")
+            abort(403)
+
+    def _rate_limit(scope: str, max_requests: int = 10, window_seconds: int = 300) -> bool:
+        """Return True if the current client IP exceeded `max_requests` in `window_seconds`."""
+        if not app.config.get("RATE_LIMIT_ENABLED", True):
+            return False
+        client_ip = request.remote_addr or "unknown"
+        key = f"{scope}:{client_ip}"
+        now = time.monotonic()
+        cutoff = now - window_seconds
+        with rate_lock:
+            q = rate_buckets[key]
+            while q and q[0] < cutoff:
+                q.popleft()
+            if len(q) >= max_requests:
+                return True
+            q.append(now)
+            return False
+
+    @app.after_request
+    def apply_security_headers(response):
+        """Attach OWASP-recommended HTTP security headers to every response."""
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; "
+            "img-src 'self' data:; "
+            "connect-src 'self'; "
+            "object-src 'none'; "
+            "frame-ancestors 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'"
+        )
+        if request.is_secure:
+            response.headers["Strict-Transport-Security"] = (
+                "max-age=31536000; includeSubDomains"
+            )
+        if request.path.startswith(("/passwords", "/api/passwords", "/encrypt", "/decrypt", "/download")):
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+            response.headers["Pragma"] = "no-cache"
+        return response
 
     # ------------------------------------------------------------------
     # Request context & authentication helpers
@@ -159,6 +252,10 @@ def create_app(config_class=Config) -> Flask:
             return redirect(url_for("index"))
 
         if request.method == "POST":
+            if _rate_limit("register", max_requests=10, window_seconds=300):
+                flash("Too many registration attempts. Please wait a few minutes.", "danger")
+                return render_template("register.html"), 429
+
             username = (request.form.get("username") or "").strip()
             email = (request.form.get("email") or "").strip().lower()
             password = request.form.get("password") or ""
@@ -216,6 +313,10 @@ def create_app(config_class=Config) -> Flask:
             return redirect(url_for("index"))
 
         if request.method == "POST":
+            if _rate_limit("login", max_requests=10, window_seconds=300):
+                flash("Too many sign-in attempts. Please wait a few minutes.", "danger")
+                return render_template("login.html"), 429
+
             identifier = (request.form.get("identifier") or "").strip()
             password = request.form.get("password") or ""
 
@@ -704,6 +805,9 @@ def create_app(config_class=Config) -> Flask:
     @login_required
     def api_unlock_vault_entry(entry_id: int):
         """Decrypt a vault entry in memory using the Master Vault Passphrase."""
+        if _rate_limit("vault_unlock", max_requests=10, window_seconds=300):
+            return jsonify({"error": "Too many unlock attempts. Please wait a few minutes."}), 429
+
         entry = db.session.get(PasswordVaultEntry, entry_id)
         if entry is None:
             return jsonify({"error": "Vault entry not found."}), 404
