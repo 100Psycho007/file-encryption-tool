@@ -48,6 +48,12 @@ class User(db.Model):
         lazy=True,
         cascade="all, delete-orphan",
     )
+    vault_entries = db.relationship(
+        "PasswordVaultEntry",
+        backref="user",
+        lazy=True,
+        cascade="all, delete-orphan",
+    )
 
     def set_password(self, raw_password: str) -> None:
         """Hash and store the user's application login password."""
@@ -117,3 +123,33 @@ class ApplicationSetting(db.Model):
 
     def __repr__(self) -> str:
         return f"<ApplicationSetting user_id={self.user_id} theme={self.theme}>"
+
+
+class PasswordVaultEntry(db.Model):
+    """
+    Zero-knowledge encrypted password entry.
+    Stores ONLY AES-256-GCM ciphertext, random salt, and random nonce.
+    Never stores plaintext passwords or the Master Vault Passphrase.
+    """
+
+    __tablename__ = "password_vault_entries"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id"),
+        nullable=False,
+        index=True,
+    )
+    label = db.Column(db.String(120), nullable=False)
+    username_hint = db.Column(db.String(150), nullable=True)
+    category = db.Column(db.String(50), nullable=False, default="File Key")
+    salt_b64 = db.Column(db.String(64), nullable=False)
+    nonce_b64 = db.Column(db.String(64), nullable=False)
+    ciphertext_b64 = db.Column(db.Text, nullable=False)
+    iterations = db.Column(db.Integer, nullable=False, default=200_000)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False, index=True)
+    updated_at = db.Column(db.DateTime, default=_utcnow, onupdate=_utcnow, nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<PasswordVaultEntry {self.id} {self.label}>"

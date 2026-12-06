@@ -29,7 +29,8 @@ Storing confidential files in plaintext exposes users to several risks:
 - **Per-Chunk Nonce & Header Integrity:** Uses a fresh 12-byte base nonce XORed with each chunk index and binds the container header, chunk sequence, and final-chunk flag into GCM Additional Authenticated Data (AAD).
 - **Tamper & Failure Protection:** Automatically rejects wrong passwords, flipped ciphertext bits, truncated files, or trailing bytes—and guarantees **no partial decrypted file** is ever left on disk on failure.
 - **Multi-User Authentication & Isolation:** Supports user registration and login with salted password hashes (`werkzeug.security`), isolating activity logs and downloads per user (`403 Forbidden` on unauthorized access).
-- **Built-in Password Generator & Strength Meter:** Generates 20-character cryptographically secure passwords via Python's `secrets` module with real-time strength feedback.
+- **Built-in Password Generator & Zero-Knowledge Password Vault (`/passwords`):** Generates customizable random passwords (8–64 chars, character-set controls, ambiguous-character filter) and Diceware-style passphrases with live Shannon entropy calculations, plus an AES-256-GCM encrypted Password Vault unlocked only in memory via a separate **Master Vault Passphrase**.
+- **Portable Live Web Deployment:** Includes `Dockerfile`, `render.yaml` Blueprint, `Procfile`, `gunicorn`, and a `/health` endpoint for one-click deployment on Render, Railway, or Fly.io.
 - **Activity History & Dashboard:** Tracks files encrypted, files decrypted, total data processed, and failed/blocked attempts with search and status filters.
 - **Persistent Dark / Light Theme:** Per-user preferences saved in SQLite (`application_settings`).
 
@@ -201,7 +202,27 @@ The automated test suite (`18` tests) verifies:
 
 ---
 
-## 12. Future Enhancements
+## 12. Live Web Deployment & Presentation Materials
+
+### Deploy Live on Render (One-Click Blueprint)
+1. Fork or connect `https://github.com/100Psycho007/file-encryption-tool` in [Render](https://render.com) → **New + → Blueprint**.
+2. Render automatically detects `render.yaml` and `Dockerfile`, generates a secure `SECRET_KEY`, and exposes the app over HTTPS with `/health` monitoring.
+3. *(Note: Free-tier containers use ephemeral local storage that resets on redeploy/sleep; attach a persistent disk or configure `DATABASE_URL` for long-term cloud persistence.)*
+
+### Run Locally with Docker
+```bash
+docker build -t ciphervault .
+docker run -p 5000:5000 -e SECRET_KEY=change-me ciphervault
+```
+
+### Presentation & Demo Video Script
+- **Editable PowerPoint Deck:** `docs/CipherVault_Presentation.pptx` (10 slides with architecture, crypto format, embedded UI screenshots, and security testing summary)
+- **Speaker Notes & Demo Video Script:** `docs/presentation_script.md`
+- **Design Decisions Doc:** `docs/enhancements-design.md`
+
+---
+
+## 13. Future Enhancements
 
 - Asymmetric RSA/ECDH key exchange for passwordless multi-recipient file sharing.
 - Encrypted cloud storage synchronization (S3 / Google Drive).

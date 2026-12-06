@@ -30,6 +30,7 @@
         <a href="{{ url_for('encrypt_route') }}" class="nav-pill-link {% if request.endpoint == 'encrypt_route' %}active{% endif %}">Encrypt</a>
         <a href="{{ url_for('decrypt_route') }}" class="nav-pill-link {% if request.endpoint == 'decrypt_route' %}active{% endif %}">Decrypt</a>
         <a href="{{ url_for('history') }}" class="nav-pill-link {% if request.endpoint == 'history' %}active{% endif %}">History</a>
+        <a href="{{ url_for('passwords') }}" class="nav-pill-link {% if request.endpoint == 'passwords' %}active{% endif %}">Passwords</a>
         <a href="{{ url_for('settings') }}" class="nav-pill-link {% if request.endpoint == 'settings' %}active{% endif %}">Settings</a>
       </nav>
       {% endif %}

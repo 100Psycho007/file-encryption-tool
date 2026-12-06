@@ -24,6 +24,12 @@ from .decrypt import (
     decrypt_file,
     inspect_encrypted_header,
 )
+from .vault import (
+    generate_custom_password,
+    generate_passphrase,
+    encrypt_vault_payload,
+    decrypt_vault_payload,
+)
 
 __all__ = [
     "MAGIC_HEADER",
@@ -43,4 +49,8 @@ __all__ = [
     "decrypt_file",
     "inspect_encrypted_header",
     "generate_strong_password",
+    "generate_custom_password",
+    "generate_passphrase",
+    "encrypt_vault_payload",
+    "decrypt_vault_payload",
 ]

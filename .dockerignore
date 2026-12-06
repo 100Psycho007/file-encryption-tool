@@ -1,0 +1,13 @@
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.git/
+instance/*.db
+uploads/*
+encrypted_files/*
+decrypted_files/*
+docs/*.pptx
+*.log
+.env

@@ -32,14 +32,24 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
 from config import Config
-from database.models import ApplicationSetting, FileOperation, User, db
+from database.models import (
+    ApplicationSetting,
+    FileOperation,
+    PasswordVaultEntry,
+    User,
+    db,
+)
 from encryption import (
     AuthenticationError,
     DecryptionError,
     EncryptionError,
     InvalidFileFormatError,
     decrypt_file,
+    decrypt_vault_payload,
     encrypt_file,
+    encrypt_vault_payload,
+    generate_custom_password,
+    generate_passphrase,
     generate_strong_password,
     inspect_encrypted_header,
 )
@@ -602,6 +612,141 @@ def create_app(config_class=Config) -> Flask:
             session["guest_theme"] = new_theme
 
         return jsonify({"theme": new_theme})
+
+    # ------------------------------------------------------------------
+    # Password Generator & Zero-Knowledge Password Vault routes
+    # ------------------------------------------------------------------
+
+    @app.route("/passwords", methods=["GET"])
+    @login_required
+    def passwords():
+        """Display the customizable Password Generator and encrypted Vault."""
+        entries = (
+            PasswordVaultEntry.query.filter_by(user_id=g.user.id)
+            .order_by(PasswordVaultEntry.created_at.desc())
+            .all()
+        )
+        return render_template("passwords.html", entries=entries)
+
+    @app.route("/api/passwords/generate", methods=["POST"])
+    @login_required
+    def api_passwords_generate():
+        """Generate a customizable random password or Diceware-style passphrase."""
+        payload = request.get_json(silent=True) or {}
+        mode = payload.get("mode", "random")
+
+        if mode == "passphrase":
+            result = generate_passphrase(
+                word_count=int(payload.get("word_count", 5)),
+                separator=str(payload.get("separator", "-")),
+                capitalize=bool(payload.get("capitalize", True)),
+                include_number=bool(payload.get("include_number", True)),
+            )
+        else:
+            result = generate_custom_password(
+                length=int(payload.get("length", 20)),
+                use_upper=bool(payload.get("use_upper", True)),
+                use_lower=bool(payload.get("use_lower", True)),
+                use_digits=bool(payload.get("use_digits", True)),
+                use_symbols=bool(payload.get("use_symbols", True)),
+                exclude_ambiguous=bool(payload.get("exclude_ambiguous", False)),
+            )
+        return jsonify(result)
+
+    @app.route("/passwords/save", methods=["POST"])
+    @login_required
+    def save_vault_entry():
+        """Encrypt and save a new password entry using the Master Vault Passphrase."""
+        label = (request.form.get("label") or "").strip()
+        username_hint = (request.form.get("username_hint") or "").strip()
+        category = (request.form.get("category") or "File Key").strip()
+        secret_password = request.form.get("secret_password") or ""
+        notes = (request.form.get("notes") or "").strip()
+        master_passphrase = request.form.get("master_passphrase") or ""
+
+        if not label or len(label) > 120:
+            flash("Enter a label (1–120 characters) for this vault entry.", "danger")
+            return redirect(url_for("passwords"))
+
+        if category not in ("File Key", "Document", "Account", "Other"):
+            category = "File Key"
+
+        try:
+            aad_context = f"vault:{g.user.id}:{label}"
+            encrypted = encrypt_vault_payload(
+                secret_password=secret_password,
+                notes=notes,
+                master_passphrase=master_passphrase,
+                aad_context=aad_context,
+            )
+            entry = PasswordVaultEntry(
+                user_id=g.user.id,
+                label=label,
+                username_hint=username_hint[:150] if username_hint else None,
+                category=category,
+                salt_b64=encrypted["salt_b64"],
+                nonce_b64=encrypted["nonce_b64"],
+                ciphertext_b64=encrypted["ciphertext_b64"],
+                iterations=encrypted["iterations"],
+            )
+            db.session.add(entry)
+            db.session.commit()
+            flash(
+                f"Encrypted and saved '{label}' to your Password Vault.",
+                "success",
+            )
+        except EncryptionError as exc:
+            flash(str(exc), "danger")
+
+        return redirect(url_for("passwords"))
+
+    @app.route("/api/passwords/<int:entry_id>/unlock", methods=["POST"])
+    @login_required
+    def api_unlock_vault_entry(entry_id: int):
+        """Decrypt a vault entry in memory using the Master Vault Passphrase."""
+        entry = db.session.get(PasswordVaultEntry, entry_id)
+        if entry is None:
+            return jsonify({"error": "Vault entry not found."}), 404
+        if entry.user_id != g.user.id:
+            return jsonify({"error": "Access denied."}), 403
+
+        payload = request.get_json(silent=True) or {}
+        master_passphrase = payload.get("master_passphrase") or ""
+
+        try:
+            aad_context = f"vault:{g.user.id}:{entry.label}"
+            decrypted = decrypt_vault_payload(
+                ciphertext_b64=entry.ciphertext_b64,
+                salt_b64=entry.salt_b64,
+                nonce_b64=entry.nonce_b64,
+                master_passphrase=master_passphrase,
+                aad_context=aad_context,
+                iterations=entry.iterations,
+            )
+            return jsonify(decrypted)
+        except (AuthenticationError, EncryptionError) as exc:
+            return jsonify({"error": str(exc)}), 401
+
+    @app.route("/passwords/<int:entry_id>/delete", methods=["POST"])
+    @login_required
+    def delete_vault_entry(entry_id: int):
+        """Delete an owned vault entry."""
+        entry = db.session.get(PasswordVaultEntry, entry_id)
+        if entry is None:
+            abort(404)
+        if entry.user_id != g.user.id:
+            abort(403)
+
+        label = entry.label
+        db.session.delete(entry)
+        db.session.commit()
+        flash(f"Removed '{label}' from your Password Vault.", "info")
+        return redirect(url_for("passwords"))
+
+    @app.route("/health", methods=["GET"])
+    def health_check():
+        """Lightweight health check endpoint for Docker / Render deployments."""
+        return jsonify({"status": "ok"}), 200
 
     return app
 

@@ -1,0 +1,11 @@
+# Render Blueprint for one-click deployment of CipherVault
+# https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: ciphervault-encryption-tool
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
