@@ -575,10 +575,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const qrImg = document.getElementById("cipherQrPreviewImg");
   const qrErr = document.getElementById("cipherQrError");
   const qrDl = document.getElementById("cipherQrDownloadLink");
+  const qrStyleBadge = document.getElementById("cipherQrStyleBadge");
   const qrStyleBtns = document.querySelectorAll(".qr-style-btn");
   let activeQrPayload = "";
   let activeQrCaption = "CIPHERVAULT · SCAN TO TRANSFER KEY";
-  let activeQrStyle = "emerald";
+  let activeQrStyle = "remix";
 
   async function renderCipherQr(style) {
     if (!activeQrPayload || !qrImg) return;
@@ -611,6 +612,9 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     qrImg.src = out.data_uri;
+    if (qrStyleBadge && out.style_name) {
+      qrStyleBadge.textContent = out.style_name;
+    }
     if (qrDl) {
       qrDl.href = out.data_uri;
       qrDl.download = `ciphervault-${activeQrStyle}-qr.png`;
@@ -622,7 +626,7 @@ document.addEventListener("DOMContentLoaded", () => {
     activeQrPayload = data;
     activeQrCaption = caption || "CIPHERVAULT · SCAN TO TRANSFER KEY";
     qrModal.show();
-    renderCipherQr(activeQrStyle);
+    renderCipherQr("remix");
   }
 
   qrStyleBtns.forEach((btn) => {

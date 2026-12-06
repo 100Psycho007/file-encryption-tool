@@ -1037,19 +1037,26 @@ def create_app(config_class=Config) -> Flask:
         """Render a custom branded CipherQR PNG locally as a data URI."""
         payload = request.get_json(silent=True) or {}
         data = (payload.get("data") or "").strip()
-        style = payload.get("style", "emerald")
-        caption = (payload.get("caption") or "CIPHERVAULT · SCAN TO TRANSFER KEY").strip()
+        style = payload.get("style", "remix")
+        caption = (payload.get("caption") or "").strip()
 
-        if style not in QR_STYLES:
-            style = "emerald"
+        if style != "remix" and style not in QR_STYLES:
+            style = "remix"
 
         try:
-            data_uri = render_creative_qr_data_uri(
+            rendered = render_creative_qr_data_uri(
                 data=data,
                 style_key=style,
                 caption=caption,
             )
-            return jsonify({"data_uri": data_uri, "style": style})
+            return jsonify(
+                {
+                    "data_uri": rendered["data_uri"],
+                    "style": style,
+                    "style_name": rendered["style_name"],
+                    "caption": rendered["caption"],
+                }
+            )
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
 

@@ -69,16 +69,24 @@ def test_rsa_hybrid_encrypt_decrypt_and_tamper_protection(tmp_path):
     assert not dec2.exists()
 
 
-def test_creative_qr_styles_render_valid_png():
-    """All 3 CipherQR artistic themes render valid high-res PNG bytes."""
+def test_creative_qr_styles_and_generative_remix():
+    """All fixed themes AND procedural Surprise Remix render valid, diverse PNGs."""
     for style in ("emerald", "cobalt", "gold"):
-        png_bytes = render_creative_qr_png(
+        png_bytes, name, _cap = render_creative_qr_png(
             data="StrongKey!2026#CipherVault",
             style_key=style,
             caption="CIPHERVAULT TEST KEY",
         )
         assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
         assert len(png_bytes) > 2000
+        assert name
+
+    # Procedural remix produces varied creative outputs across multiple calls
+    remixes = {
+        render_creative_qr_png(data="SameKey!2026", style_key="remix")[0]
+        for _ in range(4)
+    }
+    assert len(remixes) >= 2
 
 
 def test_web_rsa_and_qr_routes(rsa_app):
