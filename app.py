@@ -33,6 +33,7 @@ from flask import (
     session,
     url_for,
 )
+from sqlalchemy.exc import OperationalError
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import secure_filename
@@ -92,7 +93,12 @@ def create_app(config_class=Config) -> Flask:
 
     db.init_app(app)
     with app.app_context():
-        db.create_all()
+        try:
+            db.create_all()
+        except OperationalError as exc:
+            # Guard against concurrent worker startup racing on SQLite table creation
+            if "already exists" not in str(exc).lower():
+                raise
 
     # ------------------------------------------------------------------
     # CSRF protection, rate limiting, and HTTP security headers
