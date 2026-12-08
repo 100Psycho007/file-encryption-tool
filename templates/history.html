@@ -49,7 +49,7 @@
       <thead>
         <tr>
           <th>Original file</th>
-          <th>Encrypted name</th>
+          <th class="d-none d-xl-table-cell">Encrypted name</th>
           <th>Operation</th>
           <th>Algorithm</th>
           <th>Size</th>
@@ -61,8 +61,8 @@
       <tbody>
         {% for op in operations %}
         <tr>
-          <td class="mono small fw-medium">{{ op.original_filename }}</td>
-          <td class="mono small text-muted-custom">{{ op.encrypted_filename }}</td>
+          <td class="mono small fw-medium text-truncate" style="max-width: 170px;" title="{{ op.original_filename }}">{{ op.original_filename }}</td>
+          <td class="mono small text-muted-custom d-none d-xl-table-cell text-truncate" style="max-width: 190px;" title="{{ op.encrypted_filename }}">{{ op.encrypted_filename }}</td>
           <td>
             {% if op.operation_type == 'Encrypt' %}
               <span class="badge-op-encrypt">Encrypt</span>

@@ -9,7 +9,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.1%2B-000000?style=flat-square&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![Encryption](https://img.shields.io/badge/Crypto-AES--256--GCM%20%7C%20RSA--2048-0ea5e9?style=flat-square&logo=letsencrypt&logoColor=white)](#5-cryptographic-architecture)
-[![Tests](https://img.shields.io/badge/Tests-27%20Passing-22c55e?style=flat-square&logo=pytest&logoColor=white)](#9-running-the-security-test-suite)
+[![Tests](https://img.shields.io/badge/Tests-29%20Passing-22c55e?style=flat-square&logo=pytest&logoColor=white)](#9-running-the-security-test-suite)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=flat-square&logo=docker&logoColor=white)](Dockerfile)
 
 [🚀 Live App](https://ciphervault-encryption-tool.onrender.com) · [✨ Features](#2-key-features) · [🖼️ Screenshots](#3-screenshots) · [🎬 Demo & Deck](#11-live-deployment--presentation-materials) · [⚡ Quick Start](#6-local-installation)
@@ -74,7 +74,7 @@ In everyday digital workflows, people store and share sensitive documents—fina
 | **QR & Graphics** | `qrcode`, `Pillow` (local procedural CipherQR rendering) |
 | **Database** | SQLite + Flask-SQLAlchemy |
 | **Frontend** | HTML5, CSS3, Bootstrap 5, Vanilla JavaScript (zero inline JS) |
-| **Testing & Audit** | `pytest` (27 tests), Bandit, `pip-audit` |
+| **Testing & Audit** | `pytest` (29 tests), Bandit, `pip-audit` |
 | **Deployment** | Docker, Render Blueprint (`render.yaml`), `Procfile` |
 
 ---
@@ -210,7 +210,7 @@ file-encryption-tool/
 pytest -v
 ```
 
-The automated test suite (**27 tests**) verifies:
+The automated test suite (**29 tests**) verifies:
 - Encrypting & decrypting TXT, PDF, image, empty (0-byte), and multi-megabyte chunked files with byte-for-byte restoration
 - Authentication failure and zero partial output files on wrong passwords, flipped bytes, truncated files, and trailing bytes
 - Distinct ciphertexts when encrypting the same file twice (fresh salt & nonce)

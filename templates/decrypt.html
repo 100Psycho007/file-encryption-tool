@@ -30,7 +30,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="mb-4">
           <label class="form-label">Select encrypted file (<span class="mono">.enc</span>)</label>
-          <input type="file" id="fileInput" name="file" accept=".enc" class="d-none" required>
+          <input type="file" id="fileInput" name="file" accept=".enc" class="d-none">
 
           <div id="fileDropzone" class="dropzone dropzone-decrypt">
             <div class="fw-semibold mb-1">Drop an encrypted .enc file here, or click to browse</div>
@@ -44,6 +44,7 @@
             </div>
             <button type="button" id="clearFileBtn" class="btn btn-sm btn-vault-ghost">Remove</button>
           </div>
+          <div id="fileRequiredError" class="small text-danger mt-2 d-none" role="alert">Please select an encrypted (.enc) file to decrypt first.</div>
         </div>
 
         <div class="mb-4">

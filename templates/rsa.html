@@ -41,7 +41,7 @@
       <div class="small text-muted-custom">Private keys are generated in memory and never saved to the server.</div>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
-      <input type="password" id="rsaKeyPassphrase" class="form-control form-control-sm mono" style="width: 220px;" placeholder="Optional private key passphrase">
+      <input type="password" id="rsaKeyPassphrase" class="form-control form-control-sm mono" style="width: 200px;" placeholder="Optional passphrase">
       <button type="button" id="generateRsaKeysBtn" class="btn btn-sm btn-vault-primary">Generate RSA-2048 Keypair</button>
     </div>
   </div>
@@ -59,14 +59,20 @@
       <div class="col-md-6">
         <div class="d-flex justify-content-between align-items-center mb-1">
           <label for="genPublicPem" class="form-label mb-0">Public Key (safe to share)</label>
-          <button type="button" id="downloadPubPemBtn" class="btn btn-sm btn-vault-ghost py-0 px-2">Download .pem</button>
+          <div class="d-flex gap-1">
+            <button type="button" id="copyPubPemBtn" class="btn btn-sm btn-vault-ghost py-0 px-2">Copy</button>
+            <button type="button" id="downloadPubPemBtn" class="btn btn-sm btn-vault-ghost py-0 px-2">Download .pem</button>
+          </div>
         </div>
         <textarea id="genPublicPem" class="form-control mono small" rows="5" readonly></textarea>
       </div>
       <div class="col-md-6">
         <div class="d-flex justify-content-between align-items-center mb-1">
           <label for="genPrivatePem" class="form-label mb-0">Private Key (keep secret!)</label>
-          <button type="button" id="downloadPrivPemBtn" class="btn btn-sm btn-vault-ghost py-0 px-2">Download .pem</button>
+          <div class="d-flex gap-1">
+            <button type="button" id="copyPrivPemBtn" class="btn btn-sm btn-vault-ghost py-0 px-2">Copy</button>
+            <button type="button" id="downloadPrivPemBtn" class="btn btn-sm btn-vault-ghost py-0 px-2">Download .pem</button>
+          </div>
         </div>
         <textarea id="genPrivatePem" class="form-control mono small" rows="5" readonly></textarea>
       </div>

@@ -255,6 +255,39 @@ def create_app(config_class=Config) -> Flask:
         flash(f"File exceeds the maximum allowed size of {max_mb} MB.", "danger")
         return redirect(request.referrer or url_for("index")), 413
 
+    @app.errorhandler(403)
+    def handle_forbidden(err):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": getattr(err, "description", "Forbidden")}), 403
+        return render_template(
+            "error.html",
+            error_code=403,
+            error_title="Access Denied",
+            error_message="Your security token expired or you do not have permission to access this resource.",
+        ), 403
+
+    @app.errorhandler(404)
+    def handle_not_found(_err):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Not found"}), 404
+        return render_template(
+            "error.html",
+            error_code=404,
+            error_title="Page Not Found",
+            error_message="The page or resource you requested does not exist.",
+        ), 404
+
+    @app.errorhandler(500)
+    def handle_internal_error(_err):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Internal server error"}), 500
+        return render_template(
+            "error.html",
+            error_code=500,
+            error_title="Something Went Wrong",
+            error_message="An unexpected error occurred while processing your request. Please try again.",
+        ), 500
+
     # ------------------------------------------------------------------
     # Authentication routes
     # ------------------------------------------------------------------
@@ -277,38 +310,41 @@ def create_app(config_class=Config) -> Flask:
 
             if len(username) < 3 or len(username) > 100:
                 flash("Username must be between 3 and 100 characters.", "danger")
-                return render_template("register.html"), 400
+                return render_template("register.html", form_username=username, form_email=email), 400
 
             if not EMAIL_REGEX.match(email):
                 flash("Please enter a valid email address.", "danger")
-                return render_template("register.html"), 400
+                return render_template("register.html", form_username=username, form_email=email), 400
 
             if len(password) < 8:
                 flash("Account password must be at least 8 characters long.", "danger")
-                return render_template("register.html"), 400
+                return render_template("register.html", form_username=username, form_email=email), 400
 
             if password != confirm_password:
                 flash("Passwords do not match.", "danger")
-                return render_template("register.html"), 400
+                return render_template("register.html", form_username=username, form_email=email), 400
 
             if User.query.filter_by(username=username).first():
                 flash("That username is already registered.", "danger")
-                return render_template("register.html"), 409
+                return render_template("register.html", form_username=username, form_email=email), 409
 
             if User.query.filter_by(email=email).first():
                 flash("That email address is already registered.", "danger")
-                return render_template("register.html"), 409
+                return render_template("register.html", form_username=username, form_email=email), 409
 
             user = User(username=username, email=email)
             user.set_password(password)
             db.session.add(user)
             db.session.flush()
 
-            # Initialize default per-user settings
+            # Initialize default per-user settings (inherit guest theme preference)
+            initial_theme = session.get("guest_theme", "Dark")
+            if initial_theme not in ("Dark", "Light"):
+                initial_theme = "Dark"
             setting = ApplicationSetting(
                 user_id=user.id,
                 default_output_path="encrypted_files",
-                theme="Dark",
+                theme=initial_theme,
             )
             db.session.add(setting)
             db.session.commit()
@@ -413,6 +449,10 @@ def create_app(config_class=Config) -> Flask:
         result_operation = None
 
         if request.method == "POST":
+            if _rate_limit("decrypt", max_requests=20, window_seconds=300):
+                flash("Too many decryption attempts. Please wait a few minutes.", "danger")
+                return render_template("decrypt.html"), 429
+
             uploaded = request.files.get("file")
             password = request.form.get("password") or ""
             confirm_password = request.form.get("confirm_password") or ""
@@ -509,6 +549,10 @@ def create_app(config_class=Config) -> Flask:
         result_operation = None
 
         if request.method == "POST":
+            if _rate_limit("decrypt", max_requests=20, window_seconds=300):
+                flash("Too many decryption attempts. Please wait a few minutes.", "danger")
+                return render_template("decrypt.html"), 429
+
             uploaded = request.files.get("file")
             password = request.form.get("password") or ""
 
@@ -750,22 +794,27 @@ def create_app(config_class=Config) -> Flask:
         payload = request.get_json(silent=True) or {}
         mode = payload.get("mode", "random")
 
-        if mode == "passphrase":
-            result = generate_passphrase(
-                word_count=int(payload.get("word_count", 5)),
-                separator=str(payload.get("separator", "-")),
-                capitalize=bool(payload.get("capitalize", True)),
-                include_number=bool(payload.get("include_number", True)),
-            )
-        else:
-            result = generate_custom_password(
-                length=int(payload.get("length", 20)),
-                use_upper=bool(payload.get("use_upper", True)),
-                use_lower=bool(payload.get("use_lower", True)),
-                use_digits=bool(payload.get("use_digits", True)),
-                use_symbols=bool(payload.get("use_symbols", True)),
-                exclude_ambiguous=bool(payload.get("exclude_ambiguous", False)),
-            )
+        try:
+            if mode == "passphrase":
+                word_count = max(3, min(12, int(payload.get("word_count", 5))))
+                result = generate_passphrase(
+                    word_count=word_count,
+                    separator=str(payload.get("separator", "-"))[:4],
+                    capitalize=bool(payload.get("capitalize", True)),
+                    include_number=bool(payload.get("include_number", True)),
+                )
+            else:
+                length = max(8, min(64, int(payload.get("length", 20))))
+                result = generate_custom_password(
+                    length=length,
+                    use_upper=bool(payload.get("use_upper", True)),
+                    use_lower=bool(payload.get("use_lower", True)),
+                    use_digits=bool(payload.get("use_digits", True)),
+                    use_symbols=bool(payload.get("use_symbols", True)),
+                    exclude_ambiguous=bool(payload.get("exclude_ambiguous", False)),
+                )
+        except (TypeError, ValueError) as exc:
+            return jsonify({"error": f"Invalid generator parameter: {exc}"}), 400
         return jsonify(result)
 
     @app.route("/passwords/save", methods=["POST"])
@@ -961,6 +1010,10 @@ def create_app(config_class=Config) -> Flask:
     @login_required
     def rsa_decrypt_route():
         """Decrypt a `.henc` file using the recipient's RSA Private Key."""
+        if _rate_limit("decrypt", max_requests=20, window_seconds=300):
+            flash("Too many decryption attempts. Please wait a few minutes.", "danger")
+            return render_template("rsa.html", result_operation=None), 429
+
         uploaded = request.files.get("file")
         private_pem = (request.form.get("private_pem") or "").strip()
         passphrase = request.form.get("passphrase") or None

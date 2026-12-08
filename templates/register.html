@@ -12,18 +12,18 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="mb-3">
           <label for="username" class="form-label">Username</label>
-          <input type="text" class="form-control" id="username" name="username" required minlength="3" maxlength="100" autocomplete="username" placeholder="Choose a username">
+          <input type="text" class="form-control" id="username" name="username" value="{{ form_username or '' }}" required minlength="3" maxlength="100" autocomplete="username" placeholder="Choose a username">
         </div>
 
         <div class="mb-3">
           <label for="email" class="form-label">Email address</label>
-          <input type="email" class="form-control" id="email" name="email" required autocomplete="email" placeholder="you@example.com">
+          <input type="email" class="form-control" id="email" name="email" value="{{ form_email or '' }}" required autocomplete="email" placeholder="you@example.com">
         </div>
 
         <div class="mb-3">
           <label for="regPassword" class="form-label">Password</label>
           <div class="input-group">
-            <input type="password" class="form-control" id="regPassword" name="password" required minlength="8" autocomplete="new-password" placeholder="Minimum 8 characters">
+            <input type="password" class="form-control" id="regPassword" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 chars">
             <button type="button" class="btn btn-vault-ghost" data-toggle-password="regPassword">Show</button>
           </div>
         </div>

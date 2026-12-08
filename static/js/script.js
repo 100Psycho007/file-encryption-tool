@@ -83,6 +83,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const previewName = document.getElementById("filePreviewName");
   const previewMeta = document.getElementById("filePreviewMeta");
   const clearFileBtn = document.getElementById("clearFileBtn");
+  const fileRequiredError = document.getElementById("fileRequiredError");
+
+  function clearFileError() {
+    if (fileRequiredError) fileRequiredError.classList.add("d-none");
+    if (dropzone) dropzone.classList.remove("dropzone-error");
+  }
 
   function formatBytes(bytes) {
     if (bytes === 0) return "0 B";
@@ -94,6 +100,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function renderSelectedFile(file) {
     if (!previewBox || !file) return;
+    clearFileError();
     previewName.textContent = file.name;
     previewMeta.textContent = `${formatBytes(file.size)} · ${file.type || "Binary / Document"}`;
     previewBox.classList.remove("d-none");
@@ -101,6 +108,17 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   if (dropzone && fileInput) {
+    const parentForm = fileInput.closest("form");
+    if (parentForm) {
+      parentForm.addEventListener("submit", (e) => {
+        if (!fileInput.files || fileInput.files.length === 0) {
+          e.preventDefault();
+          if (fileRequiredError) fileRequiredError.classList.remove("d-none");
+          dropzone.classList.add("dropzone-error");
+          dropzone.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      });
+    }
     dropzone.addEventListener("click", () => fileInput.click());
     ["dragenter", "dragover"].forEach((evt) => {
       dropzone.addEventListener(evt, (e) => {
@@ -647,7 +665,14 @@ document.addEventListener("DOMContentLoaded", () => {
   if (unlockQrBtn) {
     unlockQrBtn.addEventListener("click", () => {
       const sec = document.getElementById("unlockedSecretField");
-      if (sec && sec.value) openCipherQr(sec.value, "CIPHERVAULT · VAULT SECRET");
+      if (sec && sec.value) {
+        const unlockModalEl = document.getElementById("unlockModal");
+        if (unlockModalEl) {
+          const inst = bootstrap.Modal.getInstance(unlockModalEl);
+          if (inst) inst.hide();
+        }
+        setTimeout(() => openCipherQr(sec.value, "CIPHERVAULT · VAULT SECRET"), 180);
+      }
     });
   }
 
@@ -709,6 +734,32 @@ document.addEventListener("DOMContentLoaded", () => {
         genRsaBtn.disabled = false;
         genRsaBtn.textContent = origText;
       }
+    });
+  }
+
+  const copyPubBtn = document.getElementById("copyPubPemBtn");
+  if (copyPubBtn && genPubPem) {
+    copyPubBtn.addEventListener("click", async () => {
+      if (!genPubPem.value) return;
+      try {
+        await navigator.clipboard.writeText(genPubPem.value);
+        const orig = copyPubBtn.textContent;
+        copyPubBtn.textContent = "Copied";
+        setTimeout(() => { copyPubBtn.textContent = orig; }, 1500);
+      } catch (_e) {}
+    });
+  }
+
+  const copyPrivBtn = document.getElementById("copyPrivPemBtn");
+  if (copyPrivBtn && genPrivPem) {
+    copyPrivBtn.addEventListener("click", async () => {
+      if (!genPrivPem.value) return;
+      try {
+        await navigator.clipboard.writeText(genPrivPem.value);
+        const orig = copyPrivBtn.textContent;
+        copyPrivBtn.textContent = "Copied";
+        setTimeout(() => { copyPrivBtn.textContent = orig; }, 1500);
+      } catch (_e) {}
     });
   }
 
